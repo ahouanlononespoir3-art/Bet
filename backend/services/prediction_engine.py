@@ -1,9 +1,4 @@
-"""Baseline football model based on recent completed match scores.
-
-This is a transparent statistical baseline, not a trained or calibrated AI model.
-It abstains when the local history is too small.
-"""
-from collections import defaultdict
+"""Explainable football baseline using recent form, head-to-head and global history."""
 from math import exp, factorial
 
 from sqlalchemy import select
@@ -11,29 +6,55 @@ from sqlalchemy.orm import Session
 
 from backend.models import SportEvent
 
-MODEL_VERSION = "football-poisson-baseline-v1"
+MODEL_VERSION = "football-poisson-baseline-v2"
 TEAM_MATCH_WINDOW = 10
+HEAD_TO_HEAD_WINDOW = 5
 MIN_TEAM_MATCHES = 5
 MIN_LEAGUE_MATCHES = 30
 MIN_PUBLISH_PROBABILITY = 0.62
+HEAD_TO_HEAD_WEIGHT = 0.20
 
 
 def _poisson_distribution(expected_goals: float, max_goals: int = 10) -> list[float]:
-    """Return P(0)..P(max_goals), assigning the tiny remaining tail to max_goals."""
     lam = max(0.05, min(expected_goals, 8.0))
     values = [exp(-lam) * lam**goals / factorial(goals) for goals in range(max_goals + 1)]
     values[-1] += max(0.0, 1.0 - sum(values))
     return values
 
 
-def _team_recent_records(events: list[SportEvent], team_name: str) -> list[tuple[float, float]]:
-    records: list[tuple[float, float]] = []
-    for event in events:
-        if event.home_name == team_name:
-            records.append((float(event.home_score), float(event.away_score)))
-        elif event.away_name == team_name:
-            records.append((float(event.away_score), float(event.home_score)))
-    return records[-TEAM_MATCH_WINDOW:]
+def _match_summary(match: SportEvent, team_name: str) -> dict:
+    is_home = match.home_name == team_name
+    goals_for = float(match.home_score if is_home else match.away_score)
+    goals_against = float(match.away_score if is_home else match.home_score)
+    opponent = match.away_name if is_home else match.home_name
+    result = "nul" if goals_for == goals_against else ("victoire" if goals_for > goals_against else "défaite")
+    return {
+        "date": match.starts_at.isoformat(),
+        "opponent": opponent,
+        "venue": "domicile" if is_home else "extérieur",
+        "score": f"{int(match.home_score)}-{int(match.away_score)}",
+        "goals_for": goals_for,
+        "goals_against": goals_against,
+        "result": result,
+    }
+
+
+def _team_recent_matches(events: list[SportEvent], team_name: str) -> list[SportEvent]:
+    matches = [
+        match for match in events
+        if match.home_name == team_name or match.away_name == team_name
+    ]
+    return matches[-TEAM_MATCH_WINDOW:]
+
+
+def _head_to_head_matches(
+    events: list[SportEvent], home_name: str, away_name: str
+) -> list[SportEvent]:
+    matches = [
+        match for match in events
+        if {match.home_name, match.away_name} == {home_name, away_name}
+    ]
+    return matches[-HEAD_TO_HEAD_WINDOW:]
 
 
 def _market_probabilities(home_lambda: float, away_lambda: float) -> dict[tuple[str, str], float]:
@@ -70,7 +91,7 @@ def _market_probabilities(home_lambda: float, away_lambda: float) -> dict[tuple[
 
 
 def analyze_football_event(db: Session, event: SportEvent) -> dict:
-    """Analyse one scheduled football event using only earlier completed fixtures."""
+    """Analyze an upcoming fixture without using any result from its future."""
     if event.sport != "football":
         return {
             "event_id": event.id,
@@ -91,15 +112,33 @@ def analyze_football_event(db: Session, event: SportEvent) -> dict:
             SportEvent.status.in_(["finished", "completed", "ft", "ended"]),
             SportEvent.starts_at < event.starts_at,
         )
-        .order_by(SportEvent.starts_at.asc())
+        .order_by(SportEvent.starts_at.asc(), SportEvent.id.asc())
     )
     history = list(db.scalars(completed_query).all())
     historical_matches = len(history)
-    home_records = _team_recent_records(history, event.home_name)
-    away_records = _team_recent_records(history, event.away_name)
+
+    home_matches = _team_recent_matches(history, event.home_name)
+    away_matches = _team_recent_matches(history, event.away_name)
+    h2h_matches = _head_to_head_matches(history, event.home_name, event.away_name)
+
+    home_records = [
+        (float(match.home_score), float(match.away_score))
+        if match.home_name == event.home_name
+        else (float(match.away_score), float(match.home_score))
+        for match in home_matches
+    ]
+    away_records = [
+        (float(match.home_score), float(match.away_score))
+        if match.home_name == event.away_name
+        else (float(match.away_score), float(match.home_score))
+        for match in away_matches
+    ]
 
     if historical_matches < MIN_LEAGUE_MATCHES:
-        reason = f"Historique insuffisant : {historical_matches}/{MIN_LEAGUE_MATCHES} matchs de football terminés dans la base."
+        reason = (
+            f"Historique insuffisant : {historical_matches}/{MIN_LEAGUE_MATCHES} "
+            "matchs de football terminés dans la base."
+        )
     elif len(home_records) < MIN_TEAM_MATCHES or len(away_records) < MIN_TEAM_MATCHES:
         reason = (
             "Historique insuffisant pour les équipes : "
@@ -108,6 +147,39 @@ def analyze_football_event(db: Session, event: SportEvent) -> dict:
         )
     else:
         reason = ""
+
+    recent_form = {
+        "home_team": {
+            "name": event.home_name,
+            "matches": [_match_summary(match, event.home_name) for match in reversed(home_matches)],
+            "goals_for_average": round(sum(record[0] for record in home_records) / len(home_records), 2),
+            "goals_against_average": round(sum(record[1] for record in home_records) / len(home_records), 2),
+        },
+        "away_team": {
+            "name": event.away_name,
+            "matches": [_match_summary(match, event.away_name) for match in reversed(away_matches)],
+            "goals_for_average": round(sum(record[0] for record in away_records) / len(away_records), 2),
+            "goals_against_average": round(sum(record[1] for record in away_records) / len(away_records), 2),
+        },
+    }
+
+    h2h_home_goals = []
+    h2h_away_goals = []
+    h2h_summary = []
+    for match in reversed(h2h_matches):
+        home_is_event_home = match.home_name == event.home_name
+        home_goals = float(match.home_score if home_is_event_home else match.away_score)
+        away_goals = float(match.away_score if home_is_event_home else match.home_score)
+        h2h_home_goals.append(home_goals)
+        h2h_away_goals.append(away_goals)
+        h2h_summary.append({
+            "date": match.starts_at.isoformat(),
+            "home": match.home_name,
+            "away": match.away_name,
+            "score": f"{int(match.home_score)}-{int(match.away_score)}",
+            "event_home_team_goals": home_goals,
+            "event_away_team_goals": away_goals,
+        })
 
     if reason:
         return {
@@ -120,11 +192,18 @@ def analyze_football_event(db: Session, event: SportEvent) -> dict:
                 "historical_matches": historical_matches,
                 "home_team_matches": len(home_records),
                 "away_team_matches": len(away_records),
+                "head_to_head_matches": len(h2h_matches),
+            },
+            "recent_form": recent_form,
+            "head_to_head": {
+                "matches": h2h_summary,
+                "used_in_estimation": False,
+                "note": "Les confrontations sont affichées, mais l'historique général est encore insuffisant.",
             },
             "recommendations": [],
         }
 
-    league_goals_per_team = sum(
+    global_goals_per_team = sum(
         float(match.home_score) + float(match.away_score) for match in history
     ) / (2 * historical_matches)
 
@@ -133,10 +212,17 @@ def analyze_football_event(db: Session, event: SportEvent) -> dict:
     away_scored = sum(record[0] for record in away_records) / len(away_records)
     away_conceded = sum(record[1] for record in away_records) / len(away_records)
 
-    home_lambda = (home_scored * away_conceded / league_goals_per_team) * 1.08
-    away_lambda = (away_scored * home_conceded / league_goals_per_team) * 0.92
-    probabilities = _market_probabilities(home_lambda, away_lambda)
+    home_lambda = (home_scored * away_conceded / global_goals_per_team) * 1.08
+    away_lambda = (away_scored * home_conceded / global_goals_per_team) * 0.92
 
+    h2h_used = len(h2h_matches) >= 2
+    if h2h_used:
+        h2h_home_average = sum(h2h_home_goals) / len(h2h_home_goals)
+        h2h_away_average = sum(h2h_away_goals) / len(h2h_away_goals)
+        home_lambda = (1 - HEAD_TO_HEAD_WEIGHT) * home_lambda + HEAD_TO_HEAD_WEIGHT * h2h_home_average
+        away_lambda = (1 - HEAD_TO_HEAD_WEIGHT) * away_lambda + HEAD_TO_HEAD_WEIGHT * h2h_away_average
+
+    probabilities = _market_probabilities(home_lambda, away_lambda)
     candidates = sorted(
         (
             {"market": market, "selection": selection, "probability": round(probability, 4)}
@@ -153,9 +239,11 @@ def analyze_football_event(db: Session, event: SportEvent) -> dict:
             **candidate,
             "confidence": confidence if candidate["probability"] >= 0.70 else "medium",
             "rationale": (
-                f"Basé sur {len(home_records)} matchs récents de {event.home_name} "
-                f"et {len(away_records)} de {event.away_name}. "
-                "Estimation Poisson à partir des buts marqués et encaissés."
+                f"Basé sur les {len(home_records)} derniers matchs de {event.home_name}, "
+                f"les {len(away_records)} derniers matchs de {event.away_name}, "
+                f"{len(h2h_matches)} confrontation(s) directe(s) "
+                f"{'(pondération 20 %)' if h2h_used else '(non utilisées : moins de 2 disponibles)'}, "
+                "et la moyenne globale des buts enregistrés."
             ),
         }
         for candidate in candidates
@@ -179,6 +267,20 @@ def analyze_football_event(db: Session, event: SportEvent) -> dict:
             "historical_matches": historical_matches,
             "home_team_matches": len(home_records),
             "away_team_matches": len(away_records),
+            "head_to_head_matches": len(h2h_matches),
+        },
+        "global_history": {
+            "matches": historical_matches,
+            "average_goals_per_team": round(global_goals_per_team, 2),
+            "scope": "Tous les matchs terminés de football présents dans la base avant le coup d'envoi.",
+        },
+        "recent_form": recent_form,
+        "head_to_head": {
+            "matches": h2h_summary,
+            "used_in_estimation": h2h_used,
+            "weight": HEAD_TO_HEAD_WEIGHT if h2h_used else 0,
+            "event_home_team_goals_average": round(sum(h2h_home_goals) / len(h2h_home_goals), 2) if h2h_used else None,
+            "event_away_team_goals_average": round(sum(h2h_away_goals) / len(h2h_away_goals), 2) if h2h_used else None,
         },
         "recommendations": recommendations,
     }
