@@ -1,11 +1,10 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 
 export default function LoginPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -22,8 +21,7 @@ export default function LoginPage() {
       });
       const data = await response.json();
       if (!response.ok) { setError(data.error ?? "Connexion impossible."); return; }
-      const next = searchParams.get("next");
-      router.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/");
+      router.replace("/");
       router.refresh();
     } catch {
       setError("Le serveur ne répond pas. Réessaie dans quelques instants.");
