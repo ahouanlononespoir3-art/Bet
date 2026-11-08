@@ -11,7 +11,7 @@
 ## Phase 2 — Données sportives
 - [x] Définir les modèles communs : compétitions, équipes/joueurs, rencontres et pronostics.
 - [x] Ajouter SQLite pour le développement et PostgreSQL pour le déploiement.
-- [x] Ajouter une fonction d'import idempotente pour éviter les doublons de rencontres.
+- [x] Ajouter une fonction d'import idempotente pour éviter les doublons d'une même source.
 - [x] Ajouter les routes internes de lecture des rencontres et les métriques du tableau de bord.
 - [ ] Choisir et documenter les fournisseurs de données pour chaque discipline.
 - [ ] Créer les connecteurs réels et importer calendriers, statistiques et résultats.
@@ -19,15 +19,19 @@
 - [ ] Ajouter des migrations de schéma versionnées.
 
 ## Phase 3 — Analyse et prédictions
-- [x] Commencer par un moteur de base dédié au football.
-- [x] Calculer les probabilités 1X2, Plus de 1,5, Plus de 2,5, Moins de 2,5 et les deux équipes marquent avec une loi de Poisson.
-- [x] Exposer les 10 derniers matchs de chaque équipe avec adversaire, score, buts marqués/encaissés et résultat.
-- [x] Exposer les 5 dernières confrontations directes et les intégrer à 20 % de pondération lorsqu'au moins 2 sont disponibles.
-- [x] Afficher les moyennes globales de buts de l'historique football présent dans la base.
-- [x] Produire un niveau de confiance, un échantillon utilisé et une explication.
-- [x] S'abstenir si moins de 30 matchs de football terminés disponibles dans la base ou moins de 5 matchs par équipe sont disponibles.
+- [x] Construire un premier moteur explicable dédié au football.
+- [x] Analyser les 10 derniers matchs terminés de chaque équipe, du plus récent au plus ancien.
+- [x] Exposer l'adversaire, la date, le score, les buts marqués/encaissés, le résultat et le lieu.
+- [x] Calculer les totaux, moyennes et indicateurs de forme récente pondérés par récence.
+- [x] Prendre en compte les performances domicile/extérieur lorsque l'échantillon est suffisant.
+- [x] Exposer les 5 dernières confrontations directes et les pondérer de façon limitée si au moins 2 sont disponibles.
+- [x] Calculer les moyennes de buts de l'historique global des matchs terminés présents en base.
+- [x] Calculer les probabilités 1X2, Plus de 1,5, Plus de 2,5, Moins de 2,5 et BTTS avec une loi de Poisson.
+- [x] S'abstenir si moins de 30 matchs globaux ou moins de 5 matchs pour l'une des équipes sont disponibles.
+- [x] Ajouter des tests ciblant les dix derniers matchs, l'adversaire et l'exclusion des matchs postérieurs au coup d'envoi.
 - [ ] Enregistrer les prédictions publiées et empêcher leur modification rétroactive.
 - [ ] Évaluer le modèle (Brier Score, calibration, comparaison à une référence).
+- [ ] Ajuster les seuils sur un historique hors échantillon.
 - [ ] Étendre les modèles aux autres disciplines après validation de leurs données historiques.
 
 ## Phase 4 — Historique et évaluation
@@ -48,8 +52,8 @@
 - Ne jamais inventer des données ou des résultats.
 - Ne pas modifier rétroactivement les prédictions enregistrées.
 - Les combinés doivent tenir compte des dépendances entre événements.
-- Un dépôt GitHub privé ne rend pas automatiquement le site déployé privé.
+- Un dépôt privé ne rend pas automatiquement le site déployé privé.
 
+## Moteur football v3 — méthode et limites
 
-### Moteur football v1
-Le moteur actuel est un modèle statistique de référence, pas un modèle d'IA entraîné. Il utilise les buts marqués/encaissés sur les 10 derniers matchs disponibles par équipe, affiche l'adversaire et le score de chaque rencontre, ajoute les 5 dernières confrontations directes (pondérées à 20 % si au moins 2 sont disponibles), une moyenne de buts de l'historique local et une correction domicile/extérieur. Il ne produit une sélection que si l'historique comprend au moins 30 matchs terminés et 5 matchs pour chacune des deux équipes. Les sélections proposées doivent dépasser 62 %. Les seuils sont provisoires et devront être évalués sur des résultats historiques hors échantillon.
+Le moteur utilise les dix derniers matchs disponibles par équipe, pondère davantage les résultats récents, stabilise les moyennes d'équipe avec la moyenne globale, tient compte du lieu de la rencontre lorsque l'échantillon le permet et ajoute les cinq dernières confrontations directes avec une pondération plafonnée à 15 %. Il n'utilise que les rencontres terminées avant l'heure du match à analyser. Les seuils (30 matchs globaux, 5 par équipe et 62 % pour publier une sélection) sont des garde-fous provisoires, pas une preuve de fiabilité. Les données doivent être complétées par des fournisseurs réels et le modèle doit être évalué hors échantillon avant usage réel.
