@@ -21,6 +21,9 @@
 ## Phase 3 — Analyse et prédictions
 - [x] Commencer par un moteur de base dédié au football.
 - [x] Calculer les probabilités 1X2, Plus de 1,5, Plus de 2,5, Moins de 2,5 et les deux équipes marquent avec une loi de Poisson.
+- [x] Exposer les 10 derniers matchs de chaque équipe avec adversaire, score, buts marqués/encaissés et résultat.
+- [x] Exposer les 5 dernières confrontations directes et les intégrer à 20 % de pondération lorsqu'au moins 2 sont disponibles.
+- [x] Afficher les moyennes globales de buts de l'historique football présent dans la base.
 - [x] Produire un niveau de confiance, un échantillon utilisé et une explication.
 - [x] S'abstenir si moins de 30 matchs de football terminés disponibles dans la base ou moins de 5 matchs par équipe sont disponibles.
 - [ ] Enregistrer les prédictions publiées et empêcher leur modification rétroactive.
@@ -49,4 +52,4 @@
 
 
 ### Moteur football v1
-Le moteur actuel est un modèle statistique de référence, pas un modèle d'IA entraîné. Il utilise les buts marqués/encaissés sur les 10 derniers matchs disponibles par équipe, une moyenne de buts de l'historique local et une correction domicile/extérieur. Il ne produit une sélection que si l'historique comprend au moins 30 matchs terminés et 5 matchs pour chacune des deux équipes. Les sélections proposées doivent dépasser 62 %. Les seuils sont provisoires et devront être évalués sur des résultats historiques hors échantillon.
+Le moteur actuel est un modèle statistique de référence, pas un modèle d'IA entraîné. Il utilise les buts marqués/encaissés sur les 10 derniers matchs disponibles par équipe, affiche l'adversaire et le score de chaque rencontre, ajoute les 5 dernières confrontations directes (pondérées à 20 % si au moins 2 sont disponibles), une moyenne de buts de l'historique local et une correction domicile/extérieur. Il ne produit une sélection que si l'historique comprend au moins 30 matchs terminés et 5 matchs pour chacune des deux équipes. Les sélections proposées doivent dépasser 62 %. Les seuils sont provisoires et devront être évalués sur des résultats historiques hors échantillon.
