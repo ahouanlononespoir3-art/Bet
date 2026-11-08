@@ -11,6 +11,8 @@ from backend.database import get_db, init_db
 from backend.models import Prediction, SportEvent
 from backend.settings import settings
 from backend.services.prediction_engine import analyze_football_event
+from backend.services.import_service import import_football_history
+from backend.services.providers.api_football import ApiFootballProvider
 
 
 @asynccontextmanager
@@ -48,6 +50,34 @@ def health_check() -> dict[str, str]:
 @app.get("/api/v1", dependencies=[Depends(require_internal_token)])
 def api_root() -> dict[str, str]:
     return {"name": "SportPredict AI", "version": "0.3.0", "message": "API et base de données initialisées."}
+
+
+@app.get("/api/v1/providers", dependencies=[Depends(require_internal_token)])
+def providers_status() -> dict:
+    provider = ApiFootballProvider()
+    return {
+        "providers": [
+            {
+                "name": provider.name,
+                "configured": provider.is_configured(),
+                "sports": provider.supported_sports(),
+                "configured_leagues": len(provider.configured_leagues()),
+                "note": "La clé et les ligues sont configurées dans backend/.env.",
+            }
+        ]
+    }
+
+
+@app.post("/api/v1/import/football", dependencies=[Depends(require_internal_token)])
+async def import_football(db: Session = Depends(get_db)) -> dict:
+    try:
+        return await import_football_history(db)
+    except (RuntimeError, ValueError) as exc:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(status_code=502, detail=f"Échec de l'import fournisseur : {exc}") from exc
 
 
 @app.get("/api/v1/events", dependencies=[Depends(require_internal_token)])
@@ -139,5 +169,5 @@ def dashboard_data(db: Session = Depends(get_db)) -> dict:
         },
         "sports": sports,
         "predictions": predictions,
-        "message": "Le moteur statistique de base est disponible pour le football. Les connecteurs de données réelles restent à intégrer.",
+        "message": "Le moteur football et le connecteur API-Football sont disponibles. Configurez une clé et des ligues pour importer les historiques.",
     }
