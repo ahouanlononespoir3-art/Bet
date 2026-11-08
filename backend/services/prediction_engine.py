@@ -94,12 +94,12 @@ def analyze_football_event(db: Session, event: SportEvent) -> dict:
         .order_by(SportEvent.starts_at.asc())
     )
     history = list(db.scalars(completed_query).all())
-    league_matches = len(history)
+    historical_matches = len(history)
     home_records = _team_recent_records(history, event.home_name)
     away_records = _team_recent_records(history, event.away_name)
 
-    if league_matches < MIN_LEAGUE_MATCHES:
-        reason = f"Historique insuffisant : {league_matches}/{MIN_LEAGUE_MATCHES} matchs terminés dans la base."
+    if historical_matches < MIN_LEAGUE_MATCHES:
+        reason = f"Historique insuffisant : {historical_matches}/{MIN_LEAGUE_MATCHES} matchs de football terminés dans la base."
     elif len(home_records) < MIN_TEAM_MATCHES or len(away_records) < MIN_TEAM_MATCHES:
         reason = (
             "Historique insuffisant pour les équipes : "
@@ -117,7 +117,7 @@ def analyze_football_event(db: Session, event: SportEvent) -> dict:
             "publishable": False,
             "reason": reason,
             "sample": {
-                "league_matches": league_matches,
+                "historical_matches": historical_matches,
                 "home_team_matches": len(home_records),
                 "away_team_matches": len(away_records),
             },
@@ -126,7 +126,7 @@ def analyze_football_event(db: Session, event: SportEvent) -> dict:
 
     league_goals_per_team = sum(
         float(match.home_score) + float(match.away_score) for match in history
-    ) / (2 * league_matches)
+    ) / (2 * historical_matches)
 
     home_scored = sum(record[0] for record in home_records) / len(home_records)
     home_conceded = sum(record[1] for record in home_records) / len(home_records)
@@ -176,7 +176,7 @@ def analyze_football_event(db: Session, event: SportEvent) -> dict:
             "away": round(away_lambda, 2),
         },
         "sample": {
-            "league_matches": league_matches,
+            "historical_matches": historical_matches,
             "home_team_matches": len(home_records),
             "away_team_matches": len(away_records),
         },
