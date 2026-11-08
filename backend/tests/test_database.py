@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from backend.database import Base
-from backend.models import Prediction, SportEvent
+from backend.models import Competition, Prediction, SportEvent
 from backend.repositories.events import upsert_event
 from backend.schemas import NormalizedEvent
 
@@ -71,3 +71,28 @@ def test_prediction_probability_constraint_rejects_invalid_value():
             db.rollback()
         else:
             raise AssertionError("Une probabilité supérieure à 1 doit être rejetée.")
+
+
+
+def test_event_upsert_persists_competition_without_duplicates():
+    with make_session() as db:
+        item = NormalizedEvent(
+            sport="football",
+            home_name="Team A",
+            away_name="Team B",
+            starts_at=datetime(2026, 11, 10, 18, 0, tzinfo=timezone.utc),
+            source="api-football",
+            source_event_id="fixture-competition-1",
+            competition_name="Premier League",
+            raw_payload={"league": {"id": 39, "name": "Premier League", "country": "England", "season": 2026}},
+        )
+        first = upsert_event(db, item)
+        db.commit()
+        competition_id = first.competition_id
+
+        updated = upsert_event(db, item.model_copy(update={"status": "finished", "home_score": 2, "away_score": 1}))
+        db.commit()
+
+        assert updated.competition_id == competition_id
+        assert len(list(db.scalars(select(Competition)))) == 1
+        assert len(list(db.scalars(select(SportEvent)))) == 1
