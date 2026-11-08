@@ -18,7 +18,7 @@ Le moteur football v3 est un modèle statistique explicable (Poisson), pas encor
 
 Le moteur calcule des buts attendus puis des probabilités pour 1X2, plus/moins de buts et les deux équipes marquent. Il s'abstient si l'historique global compte moins de 30 matchs ou si une équipe compte moins de 5 matchs. Le seuil de publication de 62 % est provisoire et n'est pas une garantie de réussite.
 
-Les connecteurs vers les fournisseurs sportifs restent à intégrer. Sans données historiques réelles et suffisamment complètes dans la base, le moteur ne peut pas produire de pronostics réels.
+Un premier connecteur API-Football/API-Sports et un importateur historique sont intégrés pour le football. La clé API et les couples ligue/saison doivent être configurés localement ; aucune clé n'est stockée dans Git. Le forfait gratuit API-Football annonce 100 requêtes/jour et limite les saisons disponibles : sélectionner prudemment les ligues/saisons et consulter le quota dans son tableau de bord. Sans clé et données historiques réellement importées, aucun pronostic réel n'est disponible.
 
 ## Prérequis
 
@@ -71,14 +71,14 @@ La base SQLite et ses tables sont initialisées au démarrage. L'API de santé e
 - `GET /api/v1/dashboard` : métriques, sports et pronostics en attente.
 - `GET /api/v1/events` : rencontres enregistrées.
 - `GET /api/v1/events?sport=football` : filtre par discipline.
-- `GET /api/v1/events/{id}/analysis` : analyse détaillée d'une rencontre, forme récente, confrontations directes et probabilités.
+- `GET /api/v1/events/{id}/analysis` : analyse détaillée d'une rencontre, forme récente, confrontations directes et probabilités.\n- `GET /api/v1/providers` : état de configuration du connecteur.\n- `POST /api/v1/import/football` : importe les rencontres des ligues/saisons configurées.
 
-## Qualité et limites
+## Importer l'historique football\n\n1. Créer une clé API-Football/API-Sports depuis le tableau de bord officiel du fournisseur.\n2. Copier `.env.example` vers `backend/.env` si ce fichier n'existe pas, puis renseigner `API_FOOTBALL_KEY`.\n3. Renseigner `FOOTBALL_IMPORT_LEAGUES` avec les identifiants de ligues et années de début de saison autorisés par votre forfait, par exemple `39:2024,39:2025`. Les identifiants et saisons doivent être vérifiés dans le compte fournisseur ; ne pas supposer qu'une saison est accessible.\n4. Installer les dépendances backend : `pip install -r backend/requirements.txt`.\n5. Lancer l'import : `python -m backend.import_football`.\n\nL'import est idempotent : relancer une même ligue/saison met à jour les rencontres existantes plutôt que de créer des doublons. Chaque rencontre conserve son fournisseur, son identifiant externe et son JSON source. Une requête API est effectuée par couple ligue/saison ; le forfait gratuit annoncé est limité à 100 requêtes par jour. N'ajoutez donc pas de nombreuses saisons sans vérifier le quota. Les scores sont importés uniquement pour les matchs marqués terminés par le fournisseur.\n\n## Qualité et limites
 
 - Les tests backend sont dans `backend/tests`.
 - Chaque rencontre conserve la source et l'identifiant externe.
 - Les migrations de schéma versionnées restent à ajouter avant une exploitation durable.
-- Les fournisseurs de données réelles et le contrôle automatique des résultats restent à intégrer.
+- Le connecteur API-Football couvre uniquement le football ; les autres sports nécessitent des fournisseurs distincts. Le contrôle automatique et la surveillance de fraîcheur des résultats restent à intégrer.
 - Le modèle football doit être évalué sur des données historiques hors échantillon (Brier Score, calibration et comparaison à une référence) avant de considérer ses probabilités comme fiables.
 - Les moteurs tennis, basketball et baseball ne sont pas encore implémentés.
 - Un dépôt privé ne rend pas automatiquement le site déployé privé.
