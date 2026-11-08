@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from backend.database import get_db, init_db
 from backend.models import Prediction, SportEvent
 from backend.settings import settings
+from backend.services.prediction_engine import analyze_football_event
 
 
 @asynccontextmanager
@@ -76,6 +77,14 @@ def list_events(
     ]
 
 
+@app.get("/api/v1/events/{event_id}/analysis", dependencies=[Depends(require_internal_token)])
+def analyze_event(event_id: int, db: Session = Depends(get_db)) -> dict:
+    event = db.get(SportEvent, event_id)
+    if event is None:
+        raise HTTPException(status_code=404, detail="Rencontre introuvable.")
+    return analyze_football_event(db, event)
+
+
 @app.get("/api/v1/dashboard", dependencies=[Depends(require_internal_token)])
 def dashboard_data(db: Session = Depends(get_db)) -> dict:
     total_events = db.scalar(select(func.count(SportEvent.id))) or 0
@@ -130,5 +139,5 @@ def dashboard_data(db: Session = Depends(get_db)) -> dict:
         },
         "sports": sports,
         "predictions": predictions,
-        "message": "La base est prête. Les connecteurs de données sportives et le moteur de prédiction restent à brancher.",
+        "message": "Le moteur statistique de base est disponible pour le football. Les connecteurs de données réelles restent à intégrer.",
     }
