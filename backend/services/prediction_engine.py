@@ -1,7 +1,7 @@
 """Explainable football engine using recent form, global history and head-to-head."""
 from math import exp, factorial
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.models import SportEvent
@@ -155,7 +155,7 @@ def analyze_football_event(db: Session, event: SportEvent) -> dict:
             SportEvent.id != event.id,
             SportEvent.home_score.is_not(None),
             SportEvent.away_score.is_not(None),
-            SportEvent.status.in_(["finished", "completed", "ft", "ended"]),
+            func.lower(func.trim(SportEvent.status)).in_(["finished", "completed", "ft", "ended", "full time", "match finished"]),
             SportEvent.starts_at < event.starts_at,
         )
         .order_by(SportEvent.starts_at.asc(), SportEvent.id.asc())
