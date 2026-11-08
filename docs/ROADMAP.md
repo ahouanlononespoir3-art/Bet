@@ -15,7 +15,7 @@
 - [x] Ajouter les routes internes de lecture des rencontres et les métriques du tableau de bord.
 - [ ] Choisir et documenter les fournisseurs de données pour chaque discipline.
 - [ ] Créer les connecteurs réels et importer calendriers, statistiques et résultats.
-- [ ] Conserver provenance, heure de collecte et fraîcheur des données.
+- [x] Conserver provenance, identifiant externe, JSON source et heure de collecte sur les rencontres importées.\n- [ ] Ajouter des alertes de fraîcheur des données.
 - [ ] Ajouter des migrations de schéma versionnées.
 
 ## Phase 3 — Analyse et prédictions
@@ -57,3 +57,7 @@
 ## Moteur football v3 — méthode et limites
 
 Le moteur utilise les dix derniers matchs disponibles par équipe, pondère davantage les résultats récents, stabilise les moyennes d'équipe avec la moyenne globale, tient compte du lieu de la rencontre lorsque l'échantillon le permet et ajoute les cinq dernières confrontations directes avec une pondération plafonnée à 15 %. Il n'utilise que les rencontres terminées avant l'heure du match à analyser. Les seuils (30 matchs globaux, 5 par équipe et 62 % pour publier une sélection) sont des garde-fous provisoires, pas une preuve de fiabilité. Les données doivent être complétées par des fournisseurs réels et le modèle doit être évalué hors échantillon avant usage réel.
+
+
+## Import football — connecteur initial
+Le connecteur API-Football lit les rencontres d'une liste explicite de couples ligue/saison. Une requête est envoyée par couple, les scores ne sont conservés que si le statut fournisseur indique une fin de match, et les rencontres sont mises à jour de façon idempotente. La clé reste dans `backend/.env`, jamais dans le dépôt. Le forfait gratuit annonce 100 requêtes par jour et certaines saisons peuvent être indisponibles. L'import initial doit être déclenché manuellement et vérifié avant de faire confiance aux analyses.
