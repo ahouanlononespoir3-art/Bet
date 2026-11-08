@@ -19,11 +19,13 @@
 - [ ] Ajouter des migrations de schéma versionnées.
 
 ## Phase 3 — Analyse et prédictions
-- [ ] Commencer par le football.
-- [ ] Construire des modèles de base mesurables avant les modèles complexes.
-- [ ] Produire probabilités, niveau de confiance et explications.
-- [ ] Ne pas publier de sélection lorsque les données sont insuffisantes.
-- [ ] Étendre ensuite au tennis, basketball et baseball.
+- [x] Commencer par un moteur de base dédié au football.
+- [x] Calculer les probabilités 1X2, Plus de 1,5, Plus de 2,5, Moins de 2,5 et les deux équipes marquent avec une loi de Poisson.
+- [x] Produire un niveau de confiance, un échantillon utilisé et une explication.
+- [x] S'abstenir si moins de 30 matchs de championnat ou moins de 5 matchs par équipe sont disponibles.
+- [ ] Enregistrer les prédictions publiées et empêcher leur modification rétroactive.
+- [ ] Évaluer le modèle (Brier Score, calibration, comparaison à une référence).
+- [ ] Étendre les modèles aux autres disciplines après validation de leurs données historiques.
 
 ## Phase 4 — Historique et évaluation
 - [ ] Enregistrer chaque prédiction avec horodatage immuable.
@@ -44,3 +46,7 @@
 - Ne pas modifier rétroactivement les prédictions enregistrées.
 - Les combinés doivent tenir compte des dépendances entre événements.
 - Un dépôt GitHub privé ne rend pas automatiquement le site déployé privé.
+
+
+### Moteur football v1
+Le moteur actuel est un modèle statistique de référence, pas un modèle d'IA entraîné. Il utilise les buts marqués/encaissés sur les 10 derniers matchs disponibles par équipe, une moyenne de buts de l'historique local et une correction domicile/extérieur. Il ne produit une sélection que si l'historique comprend au moins 30 matchs terminés et 5 matchs pour chacune des deux équipes. Les sélections proposées doivent dépasser 62 %. Les seuils sont provisoires et devront être évalués sur des résultats historiques hors échantillon.
