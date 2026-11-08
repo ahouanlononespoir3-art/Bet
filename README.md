@@ -8,7 +8,9 @@ Le dépôt contient une interface Next.js, une API Python/FastAPI, une connexion
 
 Les modèles de données couvrent les compétitions, les équipes/joueurs, les rencontres et les pronostics. L'import de rencontres est idempotent : une même rencontre provenant d'une même source met à jour son enregistrement au lieu de créer un doublon.
 
-**Les connecteurs vers des fournisseurs sportifs et le moteur de prédiction ne sont pas encore branchés.** Le tableau de bord n'invente donc aucun match ni aucune probabilité.
+Le moteur statistique football v1 est maintenant présent : modèle de Poisson explicable, estimation des buts attendus, probabilités 1X2, totaux de buts et BTTS. Il s'abstient lorsque l'historique est trop faible. Il ne s'agit pas encore d'un modèle d'IA entraîné et il dépend de données historiques réelles dans la base.
+
+Les connecteurs vers les fournisseurs sportifs restent à intégrer. Tant que ces données ne sont pas importées, le moteur ne peut pas produire de pronostics réels.
 
 ## Prérequis
 
@@ -61,12 +63,15 @@ La base SQLite et ses tables sont initialisées au démarrage. L'API de santé e
 - `GET /api/v1/dashboard` : métriques, sports et pronostics en attente.
 - `GET /api/v1/events` : rencontres enregistrées.
 - `GET /api/v1/events?sport=football` : filtre par discipline.
+- `GET /api/v1/events/{id}/analysis` : analyse statistique d'une rencontre avec le moteur football v1.
 
 ## Qualité et limites
 
 - Les tests backend sont dans `backend/tests`.
 - Le modèle conserve la source et l'identifiant externe de chaque rencontre.
 - Les migrations de schéma versionnées restent à ajouter avant une exploitation durable.
-- Les fournisseurs de données sportives, modèles de prédiction et contrôles automatiques des résultats restent à intégrer.
+- Les fournisseurs de données sportives réelles et les contrôles automatiques des résultats restent à intégrer.
+- Le moteur football v1 est une référence statistique Poisson ; ses seuils doivent être validés sur un historique réel hors échantillon.
+- Les moteurs tennis, basketball et baseball ne sont pas encore implémentés.
 - Un dépôt privé ne rend pas automatiquement le site déployé privé.
 - Les probabilités ne garantissent jamais un résultat ou un gain.
