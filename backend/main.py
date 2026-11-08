@@ -13,6 +13,7 @@ from backend.settings import settings
 from backend.services.prediction_engine import analyze_football_event
 from backend.services.import_service import import_football_history
 from backend.services.providers.api_football import ApiFootballProvider
+from backend.services.providers.api_ninjas import ApiNinjasFootballProvider
 
 
 @asynccontextmanager
@@ -24,14 +25,14 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="SportPredict AI API",
     description="API interne d'analyse sportive et de probabilités.",
-    version="0.3.0",
+    version="0.4.0",
     lifespan=lifespan,
 )
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[origin.strip() for origin in settings.cors_origins.split(",") if origin.strip()],
     allow_credentials=False,
-    allow_methods=["GET"],
+    allow_methods=["GET", "POST"],
     allow_headers=["Content-Type", "X-Internal-Token"],
 )
 
@@ -49,21 +50,46 @@ def health_check() -> dict[str, str]:
 
 @app.get("/api/v1", dependencies=[Depends(require_internal_token)])
 def api_root() -> dict[str, str]:
-    return {"name": "SportPredict AI", "version": "0.3.0", "message": "API et base de données initialisées."}
+    return {"name": "SportPredict AI", "version": "0.4.0", "message": "API et base de données initialisées."}
 
 
 @app.get("/api/v1/providers", dependencies=[Depends(require_internal_token)])
 def providers_status() -> dict:
-    provider = ApiFootballProvider()
+    historical = ApiFootballProvider()
+    current = ApiNinjasFootballProvider()
+    try:
+        historical_leagues = len(historical.configured_leagues())
+        historical_config_error = None
+    except ValueError as exc:
+        historical_leagues = 0
+        historical_config_error = str(exc)
+    try:
+        current_leagues = current.configured_leagues()
+        current_config_error = None
+    except ValueError as exc:
+        current_leagues = []
+        current_config_error = str(exc)
+
     return {
         "providers": [
             {
-                "name": provider.name,
-                "configured": provider.is_configured(),
-                "sports": provider.supported_sports(),
-                "configured_leagues": len(provider.configured_leagues()),
-                "note": "La clé et les ligues sont configurées dans backend/.env.",
-            }
+                "name": current.name,
+                "purpose": "Matchs et résultats de la saison en cours",
+                "configured": current.is_configured(),
+                "sports": current.supported_sports(),
+                "configured_leagues": current_leagues,
+                "configuration_error": current_config_error,
+                "free_plan_note": "Le forfait gratuit couvre la saison actuelle des compétitions prises en charge ; les scores en direct sont masqués.",
+            },
+            {
+                "name": historical.name,
+                "purpose": "Historique des saisons accessibles avec le forfait API-Football",
+                "configured": historical.is_configured(),
+                "sports": historical.supported_sports(),
+                "configured_leagues": historical_leagues,
+                "configuration_error": historical_config_error,
+                "free_plan_note": "Les saisons disponibles dépendent du forfait et du compte.",
+            },
         ]
     }
 
@@ -118,7 +144,6 @@ def analyze_event(event_id: int, db: Session = Depends(get_db)) -> dict:
 @app.get("/api/v1/dashboard", dependencies=[Depends(require_internal_token)])
 def dashboard_data(db: Session = Depends(get_db)) -> dict:
     total_events = db.scalar(select(func.count(SportEvent.id))) or 0
-    total_predictions = db.scalar(select(func.count(Prediction.id))) or 0
     settled = db.scalar(select(func.count(Prediction.id)).where(Prediction.status.in_(["won", "lost"]))) or 0
     wins = db.scalar(select(func.count(Prediction.id)).where(Prediction.status == "won")) or 0
     reliable = db.scalar(select(func.count(Prediction.id)).where(Prediction.status == "pending")) or 0
@@ -141,7 +166,6 @@ def dashboard_data(db: Session = Depends(get_db)) -> dict:
         .order_by(Prediction.created_at.desc())
         .limit(20)
     ).all()
-
     predictions = [
         {
             "id": str(prediction.id),
@@ -157,7 +181,6 @@ def dashboard_data(db: Session = Depends(get_db)) -> dict:
         }
         for prediction, event in rows
     ]
-
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "metrics": {
@@ -169,5 +192,5 @@ def dashboard_data(db: Session = Depends(get_db)) -> dict:
         },
         "sports": sports,
         "predictions": predictions,
-        "message": "Le moteur football et le connecteur API-Football sont disponibles. Configurez une clé et des ligues pour importer les historiques.",
+        "message": "Connecteurs football API Ninjas (saison actuelle) et API-Football (historique) disponibles. Configurez au moins une clé pour importer les rencontres.",
     }
