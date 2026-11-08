@@ -49,7 +49,7 @@ export default async function Home() {
         <section className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard label="Rencontres analysées" value={metrics ? String(metrics.events_analyzed) : "—"} detail="Données reçues de l'API" />
           <StatCard label="Pronostics fiables" value={metrics ? String(metrics.reliable_predictions) : "—"} detail="Pronostics validés par le moteur" />
-          <StatCard label="Taux de réussite" value={metrics?.win_rate == null ? "—" : `${metrics.win_rate.toFixed(1)} %`} detail={metrics ? `${metrics.wins} gagnés sur ${metrics.settled_predictions} terminés` : "Statistiques indisponibles"} />
+          <StatCard label="Taux de réussite" value={(metrics?.win_rate === null || metrics?.win_rate === undefined) ? "—" : `${metrics.win_rate.toFixed(1)} %`} detail={metrics ? `${metrics.wins} gagnés sur ${metrics.settled_predictions} terminés` : "Statistiques indisponibles"} />
           <StatCard label="Dernière actualisation" value={updatedAt} detail="Horodatage du backend" />
         </section>
         <section className="mt-10"><div className="mb-4 flex items-end justify-between"><div><p className="eyebrow">Explorer</p><h2 className="mt-2 text-xl font-bold">Sports suivis</h2></div><span className="text-xs text-slate-500">4 disciplines prévues</span></div>
