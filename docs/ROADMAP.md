@@ -22,7 +22,7 @@
 - [x] Commencer par un moteur de base dédié au football.
 - [x] Calculer les probabilités 1X2, Plus de 1,5, Plus de 2,5, Moins de 2,5 et les deux équipes marquent avec une loi de Poisson.
 - [x] Produire un niveau de confiance, un échantillon utilisé et une explication.
-- [x] S'abstenir si moins de 30 matchs de championnat ou moins de 5 matchs par équipe sont disponibles.
+- [x] S'abstenir si moins de 30 matchs de football terminés disponibles dans la base ou moins de 5 matchs par équipe sont disponibles.
 - [ ] Enregistrer les prédictions publiées et empêcher leur modification rétroactive.
 - [ ] Évaluer le modèle (Brier Score, calibration, comparaison à une référence).
 - [ ] Étendre les modèles aux autres disciplines après validation de leurs données historiques.
