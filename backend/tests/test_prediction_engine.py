@@ -48,7 +48,7 @@ def populate_history(db):
             40 - index,
             2 if index % 3 else 1,
             0 if index % 3 else 1,
-            "finished",
+            "FT" if index == 0 else "finished",
         )
 
 
