@@ -58,6 +58,11 @@ def test_engine_returns_valid_probabilities_with_sufficient_history():
         assert result["sample"]["historical_matches"] == 30
         assert result["sample"]["home_team_matches"] == 15
         assert result["sample"]["away_team_matches"] == 15
+        assert result["sample"]["head_to_head_matches"] == 5
+        assert result["head_to_head"]["used_in_estimation"] is True
+        assert len(result["recent_form"]["home_team"]["matches"]) == 10
+        assert result["recent_form"]["home_team"]["matches"][0]["opponent"]
+        assert result["head_to_head"]["matches"][0]["score"]
         for pick in result["recommendations"]:
             assert 0.62 <= pick["probability"] <= 1.0
             assert pick["model_version"] if "model_version" in pick else result["model_version"]
