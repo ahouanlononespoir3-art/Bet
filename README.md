@@ -16,7 +16,7 @@ Les données sportives et les probabilités réelles ne sont pas encore branché
 
 ## Configuration des secrets
 
-1. Copier `.env.example` vers `.env.local` à la racine du projet.
+1. Copier `.env.example` vers `.env.local` à la racine du projet pour Next.js, puis vers `backend/.env` pour FastAPI. Utiliser les mêmes valeurs pour `INTERNAL_API_TOKEN` dans les deux fichiers.
 2. Définir `ADMIN_USERNAME` avec ton identifiant administrateur.
 3. Générer un hash bcrypt pour le mot de passe, puis le placer dans `ADMIN_PASSWORD_HASH`. Ne place jamais le mot de passe en clair dans le dépôt.
 4. Générer deux secrets aléatoires distincts d'au moins 32 caractères pour `AUTH_SECRET` et `INTERNAL_API_TOKEN`.
@@ -47,7 +47,7 @@ Ouvrir http://localhost:3000. Les pages privées redirigent vers /login tant que
 
 ## Démarrer le backend
 
-Définir la même valeur `INTERNAL_API_TOKEN` dans l'environnement du backend, puis :
+Le backend lira `backend/.env` automatiquement. Vérifier que `INTERNAL_API_TOKEN` y correspond exactement à celui de `.env.local`, puis :
 
 ```bash
 python -m venv .venv
