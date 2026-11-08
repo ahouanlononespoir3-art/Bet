@@ -55,7 +55,7 @@ def test_engine_returns_valid_probabilities_with_sufficient_history():
             )
         upcoming = add_event(db, "football", "Alpha", "Beta", -1)
         result = analyze_football_event(db, upcoming)
-        assert result["sample"]["league_matches"] == 30
+        assert result["sample"]["historical_matches"] == 30
         assert result["sample"]["home_team_matches"] == 15
         assert result["sample"]["away_team_matches"] == 15
         for pick in result["recommendations"]:
