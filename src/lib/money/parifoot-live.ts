@@ -57,7 +57,7 @@ export function parsePariFootLive(html: string): LiveScoreMatch[] {
 
     for (const card of buttons) {
       const spans = findElements(card, (node) => node.name === "span");
-      const teamNodes = spans.filter((node) => hasClassPart(node, "font-semibold"));
+      const teamNodes = spans.filter((node) => hasClassPart(node, "font-semibold") && hasClassPart(node, "truncate"));
       const labels = teamNodes.map((node) => textContent(node).trim()).filter(Boolean);
       const teams = labels.length >= 2 ? [labels[0], labels[labels.length - 1]] : [];
       const scores = spans.filter((node) => hasClassPart(node, "font-black") && hasClassPart(node, "tabular-nums"))
@@ -74,7 +74,7 @@ export function parsePariFootLive(html: string): LiveScoreMatch[] {
       const cardText = textContent(card).replace(/\s+/g, " ").trim();
       const halfTime = cardText.match(/MT\s*:\s*(\d+)\s*-\s*(\d+)/i);
       const halfTimeScore = halfTime ? [Number(halfTime[1]), Number(halfTime[2])] as [number, number] : undefined;
-      const goalEvents = teamNodes.slice(1, -1).flatMap((playerNode) => {
+      const goalEvents = spans.filter((node) => hasClassPart(node, "font-semibold") && !hasClassPart(node, "truncate")).flatMap((playerNode) => {
         const player = textContent(playerNode).trim();
         const playerBlockText = playerNode.parent ? textContent(playerNode.parent as AnyNode) : "";
         const minute = playerBlockText.match(/(\d{1,3}(?:\+\d{1,2})?['’])/);
