@@ -17,7 +17,7 @@ Les pages publiques sont accessibles sans compte. /admin est réservé à l’ad
 - OpenLigaDB, résultats et horaires de football complémentaires, avec attribution et licence ODbL.
 - TheSportsDB, événements de saison NBA, MLB, NHL et NFL avec quota public limité. Les erreurs de quota ne bloquent pas la collecte.
 - football-data.org, API gratuite facultative. Ajouter FOOTBALL_DATA_TOKEN comme secret GitHub Actions.
-- API-Sports, connecteur facultatif partagé via API_FOOTBALL_KEY pour football, NBA, basket, baseball, AFL, rugby et NFL. Les routes sportives sont v3.football.api-sports.io, v2.nba.api-sports.io et v1.{basketball,baseball,afl,rugby,american-football}.api-sports.io. Si une saison récente est refusée ou ne renvoie aucun match, la collecte essaie automatiquement les deux saisons précédentes.
+- API-Sports, connecteur facultatif partagé via API_FOOTBALL_KEY pour football, NBA, basket, baseball, hockey, AFL, rugby et NFL. Les routes sportives sont v3.football.api-sports.io, v2.nba.api-sports.io et v1.{basketball,baseball,hockey,afl,rugby,american-football}.api-sports.io. Si une saison récente est refusée ou ne renvoie aucun match, la collecte essaie automatiquement les deux saisons précédentes.
 - API Ninjas reste facultative et inactive sans FOOTBALL_API_NINJAS_KEY.
 
 Aucun site privé n’est scrapé. Les collecteurs utilisent les API documentées et les fichiers publics, limitent les requêtes et enregistrent l’état des sources. OpenLigaDB est attribué dans l’interface. Consultez les conditions en vigueur des fournisseurs.

@@ -6,8 +6,8 @@ import re
 from typing import Any
 
 UTC = dt.timezone.utc
-FINISHED = {"FT", "AET", "PEN", "AOT", "AW", "AWD"}
-POSTPONED = {"POST", "CANC", "ABD", "CANCELLED", "CANCELED", "ABANDONED"}
+FINISHED = {"FT", "AET", "PEN", "AOT", "AP", "AW", "AWD"}
+POSTPONED = {"POST", "PST", "CANC", "SUSP", "INTR", "ABD", "CANCELLED", "CANCELED", "ABANDONED"}
 
 
 def _number(value: Any) -> int | None:
@@ -96,6 +96,23 @@ def select_leagues(rows: Any, sport: str) -> list[dict[str, Any]]:
         leagues = [row for row in leagues if re.search(r"\bAFL\b|Australian Football League", row["name"], re.IGNORECASE)]
         leagues.sort(key=lambda row: (row["name"].casefold() != "afl", row["name"]))
         return leagues[:1]
+    if sport == "hockey":
+        priorities = (
+            r"\bNHL\b|National Hockey League",
+            r"\bKHL\b",
+            r"\bSHL\b|Swedish Hockey League",
+            r"\bLiiga\b",
+            r"National League",
+            r"\bDEL\b|Deutsche Eishockey Liga",
+            r"\bAHL\b|American Hockey League",
+            r"ICE Hockey League",
+        )
+        selected = []
+        for pattern in priorities:
+            match = next((row for row in leagues if re.search(pattern, row["name"], re.IGNORECASE)), None)
+            if match and match not in selected:
+                selected.append(match)
+        return selected[:5]
     priorities = ("six nations", "premiership", "top 14", "united rugby", "rugby championship")
     selected = []
     for pattern in priorities:
@@ -140,6 +157,9 @@ def normalize_game(game: Any, sport: str) -> dict[str, Any] | None:
     elif sport == "american-football" and is_nfl_league(label):
         competition = "nfl"
         label = "NFL"
+    elif sport == "hockey" and re.search(r"\bNHL\b|National Hockey League", label, re.IGNORECASE):
+        competition = "nhl"
+        label = "NHL"
     else:
         prefix = {"australian-football": "afl", "american-football": "nfl"}.get(sport, sport)
         competition = f"{prefix}-{league_id}" if league_id is not None else prefix

@@ -205,6 +205,7 @@ if api_key:
         ("api-sports-nba","API-NBA","https://api-sports.io/sports/nba","basketball","https://v2.nba.api-sports.io",{"league":"standard"},nba_seasons,False,False),
         ("api-sports-basketball","API-Basketball","https://api-sports.io/sports/basketball","basketball","https://v1.basketball.api-sports.io",{"league":12},basketball_seasons,False,False),
         ("api-sports-baseball","API-Baseball","https://api-sports.io/sports/baseball","baseball","https://v1.baseball.api-sports.io",{"league":1},annual_seasons,False,False),
+        ("api-sports-hockey","API-Hockey","https://api-sports.io/sports/hockey","hockey","https://v1.hockey.api-sports.io",{},annual_seasons,False,True),
         ("api-sports-afl","API-AFL","https://api-sports.io/sports/afl","australian-football","https://v1.afl.api-sports.io",{},annual_seasons,False,True),
         ("api-sports-rugby","API-Rugby","https://api-sports.io/sports/rugby","rugby","https://v1.rugby.api-sports.io",{},annual_seasons,False,True),
         ("api-sports-nfl","API-NFL","https://api-sports.io/sports/nfl","american-football","https://v1.american-football.api-sports.io",{},annual_seasons,True,True),
@@ -269,6 +270,7 @@ else:
         ("api-sports-nba","API-NBA","https://api-sports.io/sports/nba"),
         ("api-sports-basketball","API-Basketball","https://api-sports.io/sports/basketball"),
         ("api-sports-baseball","API-Baseball","https://api-sports.io/sports/baseball"),
+        ("api-sports-hockey","API-Hockey","https://api-sports.io/sports/hockey"),
         ("api-sports-afl","API-AFL","https://api-sports.io/sports/afl"),
         ("api-sports-rugby","API-Rugby","https://api-sports.io/sports/rugby"),
         ("api-sports-nfl","API-NFL","https://api-sports.io/sports/nfl")]:

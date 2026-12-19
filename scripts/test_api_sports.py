@@ -57,6 +57,27 @@ class ApiSportsNormalizationTests(unittest.TestCase):
         self.assertEqual(event["competition"], "mlb")
         self.assertEqual(event["score"], [4, 3])
 
+    def test_hockey_final_scores_and_major_league_selection(self):
+        event = normalize_game({
+            "date": "2026-12-20T19:00:00+00:00",
+            "status": {"short": "AP", "long": "After Penalties"},
+            "league": {"id": 57, "name": "NHL"},
+            "teams": {"home": {"name": "Boston Bruins"}, "away": {"name": "New York Rangers"}},
+            "scores": {"home": 3, "away": 2},
+        }, "hockey")
+        self.assertEqual(event["competition"], "nhl")
+        self.assertEqual(event["score"], [3, 2])
+        self.assertEqual(event["status"], "finished")
+
+        leagues = [
+            {"id": 57, "name": "NHL"}, {"id": 35, "name": "KHL"},
+            {"id": 16, "name": "SHL"}, {"id": 18, "name": "Liiga"},
+            {"id": 3, "name": "National League"}, {"id": 2, "name": "DEL"},
+            {"id": 99, "name": "Junior Cup"},
+        ]
+        selected = select_leagues(leagues, "hockey")
+        self.assertEqual([row["name"] for row in selected], ["NHL", "KHL", "SHL", "Liiga", "National League"])
+
     def test_rugby_scheduled_date_only_does_not_claim_a_kickoff_time(self):
         event = normalize_game({
             "date": "2026-12-22",

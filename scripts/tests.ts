@@ -29,6 +29,11 @@ const nba={...event,id:"nba",sport:"basketball" as const,competition:"nba",compe
 const nbap=analyze(nba,[],[],now);
 assert.equal(nbap.picks.length,3,"Basketball should have winner, total, and handicap estimates.");
 assert(nbap.picks.every(x=>x.probability>=0&&x.probability<=1));
+const hockey={...event,id:"hockey",sport:"hockey" as const,competition:"nhl",competitionName:"NHL",home:"H",away:"V"};
+const hockeyp=analyze(hockey,[],[],now);
+assert.equal(hockeyp.picks.length,3,"Hockey should have winner, total-goals, and handicap estimates.");
+assert.equal(settle({...hockey,status:"finished",score:[4,2]},hockeyp.picks[1]),hockeyp.picks[1].selection==="over"?"win":"loss");
+assert(hockeyp.picks.every(x=>x.probability>=0&&x.probability<=1));
 const afl={...event,id:"afl",sport:"australian-football" as const,competition:"afl-1",competitionName:"AFL",home:"H",away:"V"};
 const aflp=analyze(afl,[],[],now);
 assert.equal(aflp.picks.length,3,"AFL should have winner, total-points, and handicap estimates.");
