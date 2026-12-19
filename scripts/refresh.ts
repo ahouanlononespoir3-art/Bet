@@ -5,7 +5,7 @@ import type { Snapshot } from "../src/lib/money/types";
 const file="data/snapshot.json";
 const previous=JSON.parse(readFileSync(file,"utf8")) as Snapshot;
 const python=process.env.PYTHON || (process.platform==="win32" ? "python" : "python3");
-const raw=execFileSync(python,["scripts/collect.py"],{encoding:"utf8",maxBuffer:40*1024*1024,timeout:180000});
+const raw=execFileSync(python,["scripts/collect.py"],{encoding:"utf8",maxBuffer:40*1024*1024,timeout:360000});
 const fresh=JSON.parse(raw) as Snapshot;
 if(!fresh.events.length) throw new Error("Collecte vide, instantané précédent conservé.");
 if(!fresh.providers.length) throw new Error("Aucun état de source reçu, instantané précédent conservé.");

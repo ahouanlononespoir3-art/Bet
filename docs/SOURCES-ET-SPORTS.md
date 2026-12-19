@@ -10,6 +10,14 @@
 6. Ajouter la clé facultative aux secrets GitHub Actions, jamais dans Git.
 7. Ajouter un test de normalisation et documenter la licence dans le README.
 
+### API-Sports
+
+Le secret GitHub `API_FOOTBALL_KEY` sert à ces hôtes documentés avec l’en-tête `x-apisports-key` : API-Football (`v3.football.api-sports.io`), NBA (`v2.nba.api-sports.io`), Basketball (`v1.basketball.api-sports.io`), Baseball (`v1.baseball.api-sports.io`), AFL (`v1.afl.api-sports.io`), Rugby (`v1.rugby.api-sports.io`) et NFL (`v1.american-football.api-sports.io`). API-NBA emploie son format de données v2, distinct de la structure API-Basketball v1.
+
+Le collecteur tente la saison en cours, puis au maximum les deux précédentes si l’API signale une restriction de saison ou ne renvoie aucun match. Cela permet d’utiliser les saisons historiques encore accessibles gratuitement et d’enrichir l’historique des équipes; les calendriers à venir restent fournis par les sources qui donnent accès à la saison courante. Pour AFL, rugby et NFL, il récupère d’abord les compétitions disponibles pour la saison puis demande les matchs avec leur identifiant de ligue. `FOOTBALL_IMPORT_LEAGUES` peut remplacer les cinq ligues par défaut avec au plus cinq valeurs `id:saison`; une saison explicitement configurée est utilisée telle quelle. Baseball cible la MLB et NFL filtre les matchs NFL des autres compétitions. Chaque sport a son propre quota API-Sports; les erreurs de quota n’effacent pas les événements précédents. Les événements reçus restent étiquetés par fournisseur.
+
+API-Sports annonce un palier gratuit de 100 requêtes par jour et par API; les quotas et les compétitions disponibles dépendent du compte et peuvent changer. Vérifier le tableau de bord du compte avant d’augmenter la fréquence ou le nombre de compétitions.
+
 Ne pas contourner les limites, les contrôles d’accès ou les règles de collecte. Attendre la prochaine fenêtre si le quota est atteint.
 
 ## Importer un CSV

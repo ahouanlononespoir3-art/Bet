@@ -15,15 +15,16 @@ Les pages publiques sont accessibles sans compte. /admin est réservé à l’ad
 
 - OpenFootball, fichiers JSON ouverts des résultats et calendriers de football, licence CC0.
 - OpenLigaDB, résultats et horaires de football complémentaires, avec attribution et licence ODbL.
-- TheSportsDB, événements de la saison NBA, MLB, NHL et NFL avec quota public limité. Les erreurs de quota ne bloquent pas la collecte.
+- TheSportsDB, événements de saison NBA, MLB, NHL et NFL avec quota public limité. Les erreurs de quota ne bloquent pas la collecte.
 - football-data.org, API gratuite facultative. Ajouter FOOTBALL_DATA_TOKEN comme secret GitHub Actions.
-- API Ninjas et API-Football, connecteurs historiques conservés et désactivés sans clé. Ils ne sont sollicités que si leurs clés sont renseignées. N’utilisez qu’un accès gratuit et respectez les limites de votre compte.
+- API-Sports, connecteur facultatif partagé via API_FOOTBALL_KEY pour football, NBA, basket, baseball, AFL, rugby et NFL. Les routes sportives sont v3.football.api-sports.io, v2.nba.api-sports.io et v1.{basketball,baseball,afl,rugby,american-football}.api-sports.io. Si une saison récente est refusée ou ne renvoie aucun match, la collecte essaie automatiquement les deux saisons précédentes.
+- API Ninjas reste facultative et inactive sans FOOTBALL_API_NINJAS_KEY.
 
 Aucun site privé n’est scrapé. Les collecteurs utilisent les API documentées et les fichiers publics, limitent les requêtes et enregistrent l’état des sources. OpenLigaDB est attribué dans l’interface. Consultez les conditions en vigueur des fournisseurs.
 
 ## Prévisions et transparence
 
-Le football utilise les scores historiques d’une compétition, une distribution de Poisson et un classement Elo. Le basketball, le baseball, le hockey et le football américain reçoivent une estimation du vainqueur et des seuils de total et de handicap. Les seuils de ces marchés sont des lignes statistiques, pas des cotes.
+Le football utilise les scores historiques d’une compétition, une distribution de Poisson et un classement Elo. Le basketball, le baseball, le hockey, le football américain, le football australien et le rugby reçoivent une estimation du vainqueur et des seuils de total et de handicap. Les seuils de ces marchés sont des lignes statistiques, pas des cotes.
 
 Chaque événement a un choix principal, des marchés supplémentaires adaptés au sport, un score de confiance distinct de la probabilité, une explication et une provenance. Lorsque les données manquent, le modèle produit une estimation de secours de confiance faible. Les scores passés ne sont jamais utilisés avant leur résultat.
 
@@ -35,7 +36,7 @@ Les combinés utilisent des rencontres distinctes et les probabilités du choix 
 
 GitHub Actions lance l’actualisation toutes les six heures et enregistre le nouvel instantané. Les commits sur main déclenchent un déploiement Vercel si le dépôt est relié à l’application. Un lancement manuel est disponible dans l’onglet Actions. Les tests web et backend sont aussi exécutés sur les branches de travail et les demandes de fusion.
 
-Secrets GitHub facultatifs : FOOTBALL_DATA_TOKEN, FOOTBALL_API_NINJAS_KEY, API_FOOTBALL_KEY.
+Secrets GitHub facultatifs : FOOTBALL_DATA_TOKEN, FOOTBALL_API_NINJAS_KEY, API_FOOTBALL_KEY. Une même clé API-Sports sert aux routes sportives listées ci-dessus.
 
 Variables GitHub facultatives : FOOTBALL_API_NINJAS_LEAGUES avec cinq compétitions maximum par collecte, et FOOTBALL_IMPORT_LEAGUES avec cinq paires identifiant:saison maximum.
 

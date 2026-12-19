@@ -19,7 +19,7 @@ export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] 
   const homeRows = teamRows(event.home), awayRows = teamRows(event.away);
   const sample = Math.min(homeRows.length, awayRows.length);
   const total = past.reduce((v,e) => [v[0]+e.score![0],v[1]+e.score![1]], [0,0]);
-  const defaults = event.sport === "football" ? [1.45,1.15] : event.sport === "baseball" ? [4.6,4.3] : event.sport === "basketball" ? [111,110] : event.sport === "american-football" ? [22,21] : event.sport === "hockey" ? [2.8,2.7] : [1,1];
+  const defaults = event.sport === "football" ? [1.45,1.15] : event.sport === "baseball" ? [4.6,4.3] : event.sport === "basketball" ? [111,110] : event.sport === "american-football" ? [22,21] : event.sport === "australian-football" ? [82,78] : event.sport === "rugby" ? [24,22] : event.sport === "hockey" ? [2.8,2.7] : [1,1];
   const baseH = past.length ? total[0]/past.length : defaults[0];
   const baseA = past.length ? total[1]/past.length : defaults[1];
   function strength(rows: MoneyEvent[], team: string) {
@@ -56,10 +56,14 @@ export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] 
     h=(w1*h+w2*elo*decisive)/(w1+w2); a=decisive-h;
   } else {
     const hm=hs[0]-hs[1], am=as[0]-as[1];
-    const spread=event.sport==="basketball"?12:event.sport==="american-football"?10:1.5;
-    modelHome=sigmoid((hm-am)/spread+.15);
+    const spread=event.sport==="basketball"?12:event.sport==="american-football"?10:event.sport==="australian-football"?18:event.sport==="rugby"?8:1.5;
+    const decisiveHome=sigmoid((hm-am)/spread+.15);
+    const drawPrior=event.sport==="rugby"?.07:.015;
+    const drawCount=past.filter(e=>e.score![0]===e.score![1]).length;
+    d=sports[event.sport].draw?(drawCount+drawPrior*20)/(past.length+20):0;
+    modelHome=decisiveHome*(1-d);
     const w1=weights[modelName]??.55, w2=weights.Elo??.45;
-    h=(w1*modelHome+w2*elo)/(w1+w2); a=1-h;
+    h=(w1*modelHome+w2*elo*(1-d))/(w1+w2); a=1-d-h;
   }
   const modelSelection=(x:number, draw:number)=>x>=Math.max(draw,1-x-draw)?"home":draw>=1-x-draw?"draw":"away";
   const modelVotes: Vote[]=[
@@ -87,16 +91,16 @@ export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] 
     picks.push({market:"double",...doubles[0]});
     picks.push({market:"total25",selection:over>=.5?"over":"under",label:over>=.5?"+ de 2,5 buts":"− de 2,5 buts",probability:Math.max(over,1-over)});
     picks.push({market:"btts",selection:btts>=.5?"yes":"no",label:btts>=.5?"Les deux équipes marquent":"Au moins une équipe sans but",probability:Math.max(btts,1-btts)});
-  } else if(event.sport==="basketball"||event.sport==="baseball"||event.sport==="hockey"||event.sport==="american-football") {
-    const leagueMean=past.length?past.reduce((n,e)=>n+e.score![0]+e.score![1],0)/past.length:(event.sport==="basketball"?220:event.sport==="baseball"?8.5:event.sport==="hockey"?5.5:44);
-    const spread=event.sport==="basketball"?28:event.sport==="baseball"?4:event.sport==="hockey"?2.8:18;
+  } else if(event.sport==="basketball"||event.sport==="baseball"||event.sport==="hockey"||event.sport==="american-football"||event.sport==="australian-football"||event.sport==="rugby") {
+    const leagueMean=past.length?past.reduce((n,e)=>n+e.score![0]+e.score![1],0)/past.length:(event.sport==="basketball"?220:event.sport==="baseball"?8.5:event.sport==="hockey"?5.5:event.sport==="australian-football"?160:event.sport==="rugby"?46:44);
+    const spread=event.sport==="basketball"?28:event.sport==="baseball"?4:event.sport==="hockey"?2.8:event.sport==="australian-football"?38:event.sport==="rugby"?22:18;
     const totalMean=Math.max(1,past.length ? (hs[0]+as[0]) : leagueMean);
-    const line=event.sport==="basketball"?220.5:event.sport==="baseball"?8.5:event.sport==="hockey"?5.5:44.5;
+    const line=event.sport==="basketball"?220.5:event.sport==="baseball"?8.5:event.sport==="hockey"?5.5:event.sport==="australian-football"?160.5:event.sport==="rugby"?45.5:44.5;
     const over=1-sigmoid((line+.5-totalMean)/(spread*.55));
-    const totalLabel=event.sport==="basketball"||event.sport==="american-football"?"points":event.sport==="baseball"?"points":"buts";
+    const totalLabel=event.sport==="basketball"||event.sport==="american-football"||event.sport==="australian-football"||event.sport==="rugby"||event.sport==="baseball"?"points":"buts";
     picks.push({market:"total",selection:over>=.5?"over":"under",label:(over>=.5?"+ de ":"− de ")+line.toString().replace(".",",")+" "+totalLabel,probability:Math.max(over,1-over)});
     const homeEdge=hs[0]-as[0];
-    const handicapLine=event.sport==="basketball"?5.5:event.sport==="baseball"?1.5:event.sport==="hockey"?1.5:3.5;
+    const handicapLine=event.sport==="basketball"?5.5:event.sport==="baseball"?1.5:event.sport==="hockey"?1.5:event.sport==="australian-football"?12.5:event.sport==="rugby"?5.5:3.5;
     const cover=sigmoid((homeEdge-handicapLine)/(spread*.2));
     picks.push({market:"handicap",selection:cover>=.5?"home":"away",label:(cover>=.5?event.home+" − ":"")+handicapLine.toString().replace(".",",")+(cover>=.5?" points": " · "+event.away+" + "+handicapLine.toString().replace(".",",")),probability:Math.max(cover,1-cover)});
   }
@@ -120,11 +124,11 @@ export function settle(event: MoneyEvent, pick: Pick): "win" | "loss" | "pending
   if(pick.market==="total25") win=pick.selection===(h+a>=3?"over":"under");
   if(pick.market==="btts") win=pick.selection===(h>0&&a>0?"yes":"no");
   if(pick.market==="total") {
-    const line=event.sport==="basketball"?220.5:event.sport==="baseball"?8.5:event.sport==="hockey"?5.5:44.5;
+    const line=event.sport==="basketball"?220.5:event.sport==="baseball"?8.5:event.sport==="hockey"?5.5:event.sport==="australian-football"?160.5:event.sport==="rugby"?45.5:44.5;
     win=pick.selection===(h+a>line?"over":"under");
   }
   if(pick.market==="handicap") {
-    const line=event.sport==="basketball"?5.5:event.sport==="baseball"?1.5:event.sport==="hockey"?1.5:3.5;
+    const line=event.sport==="basketball"?5.5:event.sport==="baseball"?1.5:event.sport==="hockey"?1.5:event.sport==="australian-football"?12.5:event.sport==="rugby"?5.5:3.5;
     win=pick.selection==="home"?h-a>line:a-h>=line;
   }
   return win?"win":"loss";

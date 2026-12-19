@@ -1,0 +1,114 @@
+import unittest
+
+from scripts.api_sports import is_nfl_league, is_season_access_error, normalize_game, normalize_nba_game, select_leagues
+
+
+class ApiSportsNormalizationTests(unittest.TestCase):
+    def test_basketball_final_scores_use_total_points_and_utc_timestamp(self):
+        event = normalize_game({
+            "timestamp": 1792180800,
+            "status": {"short": "FT", "long": "Game Finished"},
+            "league": {"id": 12, "name": "NBA"},
+            "teams": {"home": {"name": "Boston Celtics"}, "away": {"name": "Chicago Bulls"}},
+            "scores": {"home": {"total": 112}, "away": {"total": 101}},
+        }, "basketball")
+        self.assertIsNotNone(event)
+        self.assertEqual(event["competition"], "nba")
+        self.assertEqual(event["score"], [112, 101])
+        self.assertEqual(event["status"], "finished")
+        self.assertTrue(event["timeKnown"])
+
+    def test_api_nba_v2_visitors_points_and_nested_date_shape(self):
+        event = normalize_nba_game({
+            "date": {"start": "2026-12-18T01:30:00.000Z"},
+            "status": {"short": 3, "long": "Finished"},
+            "league": "standard",
+            "teams": {"home": {"name": "Boston Celtics"}, "visitors": {"name": "Chicago Bulls"}},
+            "scores": {"home": {"points": 112}, "visitors": {"points": 101}},
+        })
+        self.assertEqual(event["competition"], "nba")
+        self.assertEqual(event["score"], [112, 101])
+        self.assertEqual(event["status"], "finished")
+        self.assertEqual(event["away"], "Chicago Bulls")
+
+    def test_api_nfl_nested_game_metadata_and_date_timestamp(self):
+        event = normalize_game({
+            "game": {
+                "date": {"date": "2025-09-30", "time": "00:15", "timestamp": 1759191300},
+                "status": {"short": "FT", "long": "Finished"},
+            },
+            "league": {"id": 1, "name": "NFL"},
+            "teams": {"home": {"name": "Denver Broncos"}, "away": {"name": "Cincinnati Bengals"}},
+            "scores": {"home": {"total": 28}, "away": {"total": 3}},
+        }, "american-football")
+        self.assertEqual(event["competition"], "nfl")
+        self.assertEqual(event["startsAt"], "2025-09-30T00:15:00Z")
+        self.assertEqual(event["score"], [28, 3])
+        self.assertEqual(event["status"], "finished")
+
+    def test_baseball_final_scores_accept_scalar_runs(self):
+        event = normalize_game({
+            "date": "2026-07-10T20:10:00+00:00",
+            "status": {"short": "FT", "long": "Finished"},
+            "league": {"id": 1, "name": "MLB"},
+            "teams": {"home": {"name": "Boston Red Sox"}, "away": {"name": "New York Yankees"}},
+            "scores": {"home": 4, "away": 3},
+        }, "baseball")
+        self.assertEqual(event["competition"], "mlb")
+        self.assertEqual(event["score"], [4, 3])
+
+    def test_rugby_scheduled_date_only_does_not_claim_a_kickoff_time(self):
+        event = normalize_game({
+            "date": "2026-12-22",
+            "status": {"short": "NS", "long": "Not Started"},
+            "league": {"id": 4, "name": "Premiership Rugby"},
+            "teams": {"home": {"name": "Bath"}, "away": {"name": "Saracens"}},
+            "scores": {"home": {"total": None}, "away": {"total": None}},
+        }, "rugby")
+        self.assertEqual(event["competition"], "rugby-4")
+        self.assertFalse(event["timeKnown"])
+        self.assertIsNone(event["score"])
+        self.assertEqual(event["status"], "scheduled")
+
+    def test_afl_and_nfl_leagues_keep_distinct_competitions(self):
+        afl = normalize_game({
+            "date": "2026-09-01T10:00:00Z",
+            "status": {"short": "AOT", "long": "After Over Time"},
+            "league": {"id": 1, "name": "AFL"},
+            "teams": {"home": {"name": "Sydney"}, "away": {"name": "Brisbane"}},
+            "scores": {"home": {"total": 88}, "away": {"total": 82}},
+        }, "australian-football")
+        self.assertEqual(afl["competition"], "afl-1")
+        self.assertEqual(afl["score"], [88, 82])
+        self.assertTrue(is_nfl_league("NFL"))
+        self.assertTrue(is_nfl_league("National Football League"))
+        self.assertFalse(is_nfl_league("NCAA"))
+
+    def test_incomplete_rows_are_skipped_and_postponements_are_voidable(self):
+        self.assertIsNone(normalize_game({"teams": {}}, "basketball"))
+        event = normalize_game({
+            "date": "2026-12-10",
+            "status": {"short": "POST", "long": "Postponed"},
+            "league": {"id": 12, "name": "NBA"},
+            "teams": {"home": {"name": "Atlanta Hawks"}, "away": {"name": "Brooklyn Nets"}},
+        }, "basketball")
+        self.assertEqual(event["status"], "postponed")
+        self.assertIsNone(event["score"])
+
+    def test_plan_and_season_access_errors_are_detected_without_reading_messages(self):
+        self.assertTrue(is_season_access_error({"errors": {"plan": "restricted season"}}))
+        self.assertTrue(is_season_access_error({"errors": {"season": "unavailable"}}))
+        self.assertFalse(is_season_access_error({"errors": []}))
+
+    def test_league_selection_keeps_nfl_separate_and_prioritizes_major_rugby(self):
+        football = [{"league": {"id": 1, "name": "NFL"}}, {"league": {"id": 2, "name": "NCAA"}}]
+        nfl = select_leagues(football, "american-football")
+        self.assertEqual([(row["id"], row["name"]) for row in nfl], [(1, "NFL")])
+        australian = [{"id": 3, "name": "AFL"}, {"id": 4, "name": "AFLW"}, {"id": 5, "name": "Australian Football League"}]
+        self.assertEqual(select_leagues(australian, "australian-football"), [australian[0]])
+        rugby = [{"id": 7, "name": "Amateur Cup"}, {"id": 8, "name": "Top 14"}, {"id": 9, "name": "Six Nations"}]
+        self.assertEqual([row["name"] for row in select_leagues(rugby, "rugby")], ["Six Nations", "Top 14"])
+
+
+if __name__ == "__main__":
+    unittest.main()

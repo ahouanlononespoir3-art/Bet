@@ -1,6 +1,7 @@
 """Collect public sports results. Network failures leave the previous snapshot intact."""
 import concurrent.futures, datetime as dt, hashlib, json, os, re, time, unicodedata
-import urllib.error, urllib.request
+import urllib.error, urllib.parse, urllib.request
+from api_sports import is_nfl_league, is_season_access_error, normalize_game, normalize_nba_game, select_leagues
 UTC=dt.timezone.utc
 NOW=dt.datetime.now(UTC)
 STAMP=NOW.isoformat().replace("+00:00","Z")
@@ -19,6 +20,21 @@ def norm(s):
 def fetch(url, headers=None):
     req=urllib.request.Request(url,headers={"User-Agent":"MoneySports/2.0 (public data research)","Accept":"application/json",**(headers or {})})
     with urllib.request.urlopen(req,timeout=15) as res: return json.load(res)
+def fetch_api_sports(url, key):
+    req=urllib.request.Request(url,headers={"x-apisports-key":key})
+    opener=urllib.request.build_opener()
+    opener.addheaders=[]
+    with opener.open(req,timeout=15) as res: return json.load(res)
+def api_error_label(payload):
+    errors=payload.get("errors") if isinstance(payload,dict) else None
+    if isinstance(errors,dict): keys=list(errors)
+    elif isinstance(errors,list): keys=[str(item) for item in errors if isinstance(item,str)]
+    else: keys=[]
+    return "Erreur fournisseur ("+", ".join(keys[:4])+")." if keys else "Réponse API invalide."
+def safe_request_error(exc):
+    if isinstance(exc,urllib.error.HTTPError): return f"HTTP {exc.code}."
+    if isinstance(exc,urllib.error.URLError): return f"Connexion impossible ({type(exc.reason).__name__})."
+    return f"Erreur de traitement ({type(exc).__name__})."
 def add(sport,league,league_name,home,away,start,known,status,score,source, existing_only=False):
     if not home or not away or home==away: return
     try: parsed=dt.datetime.fromisoformat(start.replace("Z","+00:00"))
@@ -137,12 +153,28 @@ else: report("api-ninjas","API Ninjas","https://api-ninjas.com/api/soccermatches
 # The pre-existing API-Football integration stays optional and is capped to five configured leagues.
 api_key=os.getenv("API_FOOTBALL_KEY","")
 if api_key:
-    entries=[x.strip() for x in os.getenv("FOOTBALL_IMPORT_LEAGUES","").split(",") if x.strip()][:5]
-    n=0
+    configured_leagues=os.getenv("FOOTBALL_IMPORT_LEAGUES","").strip()
+    default_leagues=",".join(f"{league}:{year}" for league in (39,140,78,135,61))
+    entries=[x.strip() for x in (configured_leagues or default_leagues).split(",") if x.strip()][:5]
+    n=0; state="ok"; detail="Connecteur API-Sports actif; limite à cinq ligues."; used_seasons=set(); request_count=0
     for entry in entries:
         try:
-            league_id,season_year=entry.split(":",1)
-            payload=fetch(os.getenv("API_FOOTBALL_BASE_URL","https://v3.football.api-sports.io").rstrip("/")+"/fixtures?league="+league_id+"&season="+season_year,{"x-apisports-key":api_key})
+            league_id,requested_season=entry.split(":",1)
+            season_candidates=[requested_season] if configured_leagues else [str(year-offset) for offset in range(3)]
+            payload=None; selected_season=None
+            for index,season_value in enumerate(season_candidates):
+                if request_count: time.sleep(7)
+                request_count+=1
+                url=os.getenv("API_FOOTBALL_BASE_URL","https://v3.football.api-sports.io").rstrip("/")+"/fixtures?"+urllib.parse.urlencode({"league":league_id,"season":season_value})
+                payload=fetch_api_sports(url,api_key)
+                if is_season_access_error(payload) and index<len(season_candidates)-1: continue
+                if payload.get("errors"):
+                    state="error"; detail=api_error_label(payload); break
+                selected_season=season_value
+                used_seasons.add(season_value)
+                break
+            if not selected_season:
+                continue
             for r in payload.get("response",[]):
                 fixture=r.get("fixture") or {}; teams=r.get("teams") or {}; goals=r.get("goals") or {}; comp=r.get("league") or {}
                 home=teams.get("home") or {}; away=teams.get("away") or {}
@@ -151,12 +183,96 @@ if api_key:
                 score=[goals["home"],goals["away"]] if status in {"FT","AET","PEN"} and goals.get("home") is not None and goals.get("away") is not None else None
                 code={"Premier League":"epl","Bundesliga":"bl1","La Liga":"laliga","Serie A":"seriea","Ligue 1":"ligue1"}.get(comp.get("name"))
                 if code: add("football",code,comp.get("name"),home["name"],away["name"],fixture["date"],True,"finished" if score else "scheduled",score,"api-football",True); n+=1
-        except urllib.error.HTTPError as exc:
-            if exc.code==429: break
-        except Exception: pass
-        time.sleep(7)
-    report("api-football","API-Football","https://www.api-football.com/",n,"ok" if n else "error","Connecteur existant. Limite à cinq ligues par collecte.")
+        except Exception as exc:
+            state="limited" if isinstance(exc,urllib.error.HTTPError) and exc.code==429 else "error"
+            detail="Quota API atteint." if state=="limited" else safe_request_error(exc)
+            if state=="limited": break
+    if state=="ok":
+        detail=f"Saisons gratuites utilisées : {', '.join(sorted(used_seasons)) or 'aucune'}; cinq ligues maximum."
+        if not n: state="error"; detail="Aucun match accessible pour les saisons disponibles dans le plan."
+    report("api-football","API-Football","https://www.api-football.com/",n,"ok" if n and state=="ok" else state,detail)
 else: report("api-football","API-Football","https://www.api-football.com/",0,"disabled","Clé gratuite facultative non configurée.")
+
+# A single API-SPORTS key works across the user's subscribed sports APIs.
+# Probe only as many seasons as needed; league-based products need one league lookup per season.
+if api_key:
+    basketball_start=NOW.year if NOW.month>=9 else NOW.year-1
+    basketball_seasons=[f"{basketball_start-offset}-{basketball_start-offset+1}" for offset in range(3)]
+    annual_seasons=[NOW.year-offset for offset in range(3)]
+    nba_season=NOW.year if NOW.month>=9 else NOW.year-1
+    nba_seasons=[nba_season-offset for offset in range(3)]
+    api_sports_sources=[
+        ("api-sports-nba","API-NBA","https://api-sports.io/sports/nba","basketball","https://v2.nba.api-sports.io",{"league":"standard"},nba_seasons,False,False),
+        ("api-sports-basketball","API-Basketball","https://api-sports.io/sports/basketball","basketball","https://v1.basketball.api-sports.io",{"league":12},basketball_seasons,False,False),
+        ("api-sports-baseball","API-Baseball","https://api-sports.io/sports/baseball","baseball","https://v1.baseball.api-sports.io",{"league":1},annual_seasons,False,False),
+        ("api-sports-afl","API-AFL","https://api-sports.io/sports/afl","australian-football","https://v1.afl.api-sports.io",{},annual_seasons,False,True),
+        ("api-sports-rugby","API-Rugby","https://api-sports.io/sports/rugby","rugby","https://v1.rugby.api-sports.io",{},annual_seasons,False,True),
+        ("api-sports-nfl","API-NFL","https://api-sports.io/sports/nfl","american-football","https://v1.american-football.api-sports.io",{},annual_seasons,True,True),
+    ]
+    for source_id,source_name,source_url,sport,base_url,params,seasons,nfl_only,lookup_league in api_sports_sources:
+        count=0; state="ok"; detail=""; payload=None; used_season=None
+        try:
+            for index,season_value in enumerate(seasons):
+                if lookup_league:
+                    league_url=base_url+"/leagues?"+urllib.parse.urlencode({"season":season_value})
+                    league_payload=fetch_api_sports(league_url,api_key)
+                    if is_season_access_error(league_payload) and index<len(seasons)-1: continue
+                    if league_payload.get("errors"):
+                        state="error"; detail=api_error_label(league_payload); break
+                    leagues=select_leagues(league_payload.get("response"),sport)
+                    if not leagues:
+                        if index<len(seasons)-1: continue
+                        state="error"; detail="Aucune compétition disponible pour cette saison."; break
+                    games=[]; retry_season=False
+                    for league in leagues:
+                        query={**params,"league":league["id"],"season":season_value}
+                        game_payload=fetch_api_sports(base_url+"/games?"+urllib.parse.urlencode(query),api_key)
+                        if is_season_access_error(game_payload) and index<len(seasons)-1:
+                            retry_season=True; break
+                        if game_payload.get("errors"):
+                            state="error"; detail=api_error_label(game_payload); break
+                        games.extend(game_payload.get("response",[]))
+                    if retry_season: continue
+                    if state!="ok": break
+                    if not games and index<len(seasons)-1: continue
+                    payload={"response":games}
+                else:
+                    query={**params,"season":season_value}
+                    payload=fetch_api_sports(base_url+"/games?"+urllib.parse.urlencode(query),api_key)
+                    if is_season_access_error(payload) and index<len(seasons)-1: continue
+                    if payload.get("errors"):
+                        state="error"; detail=api_error_label(payload); break
+                    if not payload.get("response") and index<len(seasons)-1: continue
+                used_season=season_value
+                break
+            if used_season is None:
+                report(source_id,source_name,source_url,count,state,detail or "Saison refusée par le plan.")
+                time.sleep(.25)
+                continue
+            for row in payload.get("response",[]):
+                league=(row.get("league") or {}) if isinstance(row,dict) else {}
+                if nfl_only and not is_nfl_league(str(league.get("name") or "")): continue
+                event=normalize_nba_game(row) if source_id=="api-sports-nba" else normalize_game(row,sport)
+                if not event: continue
+                add(sport,event["competition"],event["competitionName"],event["home"],event["away"],event["startsAt"],
+                    event["timeKnown"],event["status"],event["score"],source_id)
+                count+=1
+            detail=f"{count} événements de la saison {used_season} reçus."
+            if used_season!=seasons[0]: detail+=f" Repli sur une saison antérieure autorisée par le plan gratuit."
+        except Exception as exc:
+            state="limited" if isinstance(exc,urllib.error.HTTPError) and exc.code==429 else "error"
+            detail="Quota quotidien atteint, nouvel essai au prochain cycle." if state=="limited" else safe_request_error(exc)
+        report(source_id,source_name,source_url,count,state,detail)
+        time.sleep(.25)
+else:
+    for source_id,source_name,source_url in [
+        ("api-sports-nba","API-NBA","https://api-sports.io/sports/nba"),
+        ("api-sports-basketball","API-Basketball","https://api-sports.io/sports/basketball"),
+        ("api-sports-baseball","API-Baseball","https://api-sports.io/sports/baseball"),
+        ("api-sports-afl","API-AFL","https://api-sports.io/sports/afl"),
+        ("api-sports-rugby","API-Rugby","https://api-sports.io/sports/rugby"),
+        ("api-sports-nfl","API-NFL","https://api-sports.io/sports/nfl")]:
+        report(source_id,source_name,source_url,0,"disabled","Clé API-Sports facultative non configurée.")
 
 token=os.getenv("FOOTBALL_DATA_TOKEN","")
 if token:
