@@ -1,0 +1,28 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+import { analyze, learnedWeights } from "../src/lib/money/engine";
+import type { Snapshot } from "../src/lib/money/types";
+const file="data/snapshot.json";
+const previous=JSON.parse(readFileSync(file,"utf8")) as Snapshot;
+const python=process.env.PYTHON || (process.platform==="win32" ? "python" : "python3");
+const raw=execFileSync(python,["scripts/collect.py"],{encoding:"utf8",maxBuffer:40*1024*1024,timeout:180000});
+const fresh=JSON.parse(raw) as Snapshot;
+if(!fresh.events.length) throw new Error("Collecte vide, instantané précédent conservé.");
+if(!fresh.providers.length) throw new Error("Aucun état de source reçu, instantané précédent conservé.");
+const merged=new Map(previous.events.map(e=>[e.id,e]));
+for(const event of fresh.events) {
+  const old=merged.get(event.id);
+  if(old) event.sources=[...new Set([...old.sources,...event.sources])];
+  merged.set(event.id,event);
+}
+const saved=new Map(previous.forecasts.map(p=>[p.eventId,p]));
+const now=new Date(), all=[...merged.values()];
+for(const event of all) {
+  const date=Date.parse(event.startsAt);
+  if(event.status==="scheduled" && date>now.getTime() && date<now.getTime()+14*86400000)
+    saved.set(event.id,analyze(event,all,[],now,learnedWeights(all,[...saved.values()],event.sport,now)));
+}
+const keep=new Set(saved.keys());
+const events=all.filter(e=>keep.has(e.id) || Date.parse(e.startsAt)>now.getTime()-3*366*86400000);
+writeFileSync(file,JSON.stringify({...fresh,events,forecasts:[...saved.values()]})+"\n");
+console.log("Collecte terminée :",events.length,"événements,",saved.size,"prévisions.");

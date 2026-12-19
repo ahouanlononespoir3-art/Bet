@@ -1,0 +1,29 @@
+export type Sport = "football" | "basketball" | "tennis" | "baseball" | "hockey" | "american-football";
+export type EventStatus = "scheduled" | "finished" | "postponed";
+export type MoneyEvent = {
+  id: string; sport: Sport; competition: string; competitionName: string;
+  home: string; away: string; startsAt: string; timeKnown: boolean;
+  status: EventStatus; score?: [number, number]; sources: string[];
+};
+export type Pick = { market: "result" | "double" | "total25" | "btts" | "total" | "handicap"; selection: string; label: string; probability: number };
+export type Vote = { source: string; selection: string; weight: number };
+export type Prediction = {
+  eventId: string; generatedAt: string; picks: Pick[]; confidence: number;
+  sample: number; agreement: number | null; votes: Vote[]; explanation: string;
+};
+export type Provider = { id: string; name: string; url: string; state: "ok" | "limited" | "error" | "disabled"; count: number; checkedAt: string; detail: string };
+export type Snapshot = { updatedAt: string; events: MoneyEvent[]; forecasts: Prediction[]; providers: Provider[] };
+export const sports: Record<Sport, {name: string; icon: string; draw: boolean}> = {
+  football: {name:"Football",icon:"⚽",draw:true},
+  basketball: {name:"Basketball",icon:"🏀",draw:false},
+  tennis: {name:"Tennis",icon:"🎾",draw:false},
+  baseball: {name:"Baseball",icon:"⚾",draw:false},
+  hockey: {name:"Hockey",icon:"🏒",draw:false},
+  "american-football": {name:"Football américain",icon:"🏈",draw:false}
+};
+export function formatDate(e: MoneyEvent) {
+  return new Intl.DateTimeFormat("fr-FR", e.timeKnown
+    ? { day:"numeric", month:"short", hour:"2-digit", minute:"2-digit", timeZone:"Europe/Paris" }
+    : { day:"numeric", month:"short", timeZone:"UTC" }).format(new Date(e.startsAt)) + (e.timeKnown ? "" : " · heure inconnue");
+}
+export function percent(n: number) { return Math.round(n * 100) + " %"; }

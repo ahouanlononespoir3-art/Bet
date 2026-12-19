@@ -1,0 +1,32 @@
+"use client";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { Icon } from "./icons";
+const nav=[["Accueil","/","home"],["Analyses","/analyses","chart"],["Combinés","/combines","layers"],["Historique","/historique","clock"],["Statistiques","/statistiques","bar"],["Favoris","/favoris","star"],["Sources","/sources","database"],["À propos","/a-propos","info"]];
+export function Shell({children}:{children:React.ReactNode}) {
+  const path=usePathname();
+  const [dark,setDark]=useState(false);
+  useEffect(()=>{setDark(localStorage.getItem("money-theme")==="dark");},[]);
+  useEffect(()=>{document.documentElement.dataset.theme=dark?"dark":"light";},[dark]);
+  function toggle(){const next=!dark;setDark(next);localStorage.setItem("money-theme",next?"dark":"light");}
+  const active=(href:string)=>href==="/"?path==="/":path===href||path.startsWith(href+"/")||(href==="/analyses"&&(path.startsWith("/sports/")||path.startsWith("/matches/")));
+  const title=nav.find(n=>active(n[1]))?.[0]??(path==="/admin"?"Administration":"MONEY");
+  return <div className="app-frame">
+    <aside className="sidebar">
+      <Link href="/" className="brand"><span className="brand-mark">M<span>.</span></span><span><strong>MONEY</strong><small>Analyse sportive</small></span></Link>
+      <div className="side-label">Navigation</div>
+      <nav className="side-nav" aria-label="Navigation principale">{nav.map(([label,href,icon])=><Link key={href} href={href} className={active(href)?"selected":""} aria-current={active(href)?"page":undefined}><Icon name={icon}/>{label}</Link>)}</nav>
+      <div className="side-bottom"><Icon name="shield"/><span>Analyse indépendante<small>Jeu responsable · 18+</small></span></div>
+    </aside>
+    <div className="workspace">
+      <header className="topbar"><Link href="/" className="mobile-brand"><span className="brand-mark">M<span>.</span></span><strong>MONEY</strong></Link>
+        <div className="breadcrumb"><span>Espace sportif</span><span>/</span><strong>{title}</strong></div>
+        <button className="icon-button" onClick={toggle} aria-label={dark?"Activer le mode clair":"Activer le mode sombre"} title={dark?"Mode clair":"Mode sombre"}><Icon name={dark?"sun":"moon"}/></button>
+      </header>
+      <main className="content">{children}</main>
+      <footer className="footer">MONEY · Estimations statistiques · 18+ · <Link href="/a-propos">Jeu responsable</Link></footer>
+    </div>
+    <nav className="bottom-nav" aria-label="Navigation mobile">{[nav[0],nav[1],nav[2],nav[3],nav[5]].map(([label,href,icon])=><Link key={href} href={href} className={active(href)?"selected":""} aria-current={active(href)?"page":undefined}><Icon name={icon}/><span>{label}</span></Link>)}</nav>
+  </div>;
+}
