@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Icon } from "./icons";
-const nav=[["Accueil","/","home"],["Analyses","/analyses","chart"],["Combinés","/combines","layers"],["Historique","/historique","clock"],["Statistiques","/statistiques","bar"],["Favoris","/favoris","star"],["Sources","/sources","database"],["À propos","/a-propos","info"]];
+const nav=[["Accueil","/","home"],["En direct","/live","clock"],["Analyses","/analyses","chart"],["Combinés","/combines","layers"],["Historique","/historique","clock"],["Statistiques","/statistiques","bar"],["Favoris","/favoris","star"],["Sources","/sources","database"],["À propos","/a-propos","info"]];
 export function Shell({children}:{children:React.ReactNode}) {
   const path=usePathname();
   const [dark,setDark]=useState(false);
@@ -27,6 +27,6 @@ export function Shell({children}:{children:React.ReactNode}) {
       <main className="content">{children}</main>
       <footer className="footer">MONEY · Estimations statistiques · 18+ · <Link href="/a-propos">Jeu responsable</Link></footer>
     </div>
-    <nav className="bottom-nav" aria-label="Navigation mobile">{[nav[0],nav[1],nav[2],nav[3],nav[5]].map(([label,href,icon])=><Link key={href} href={href} className={active(href)?"selected":""} aria-current={active(href)?"page":undefined}><Icon name={icon}/><span>{label}</span></Link>)}</nav>
+    <nav className="bottom-nav" aria-label="Navigation mobile">{[nav[0],nav[1],nav[2],nav[4],nav[6]].map(([label,href,icon])=><Link key={href} href={href} className={active(href)?"selected":""} aria-current={active(href)?"page":undefined}><Icon name={icon}/><span>{label}</span></Link>)}</nav>
   </div>;
 }

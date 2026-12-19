@@ -1,0 +1,21 @@
+.live-page{display:grid;gap:16px}
+.live-toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.live-toolbar p{margin-top:4px;font-size:13px}
+.live-filter{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}
+.live-filter select{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:8px 10px;max-width:220px}
+.live-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.live-match{padding:16px}
+.live-match-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--muted);font-size:12px}
+.live-status{color:#b42332;font-size:12px;font-weight:750;white-space:nowrap}
+.live-status.finished{color:var(--muted)}
+.live-teams{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px;margin:22px 0 12px}
+.live-teams strong:first-child{text-align:right}
+.live-teams strong:last-child{text-align:left}
+.live-result{font-size:26px;font-weight:850;font-variant-numeric:tabular-nums;white-space:nowrap}
+.live-halftime{border-top:1px solid var(--line);padding-top:10px;text-align:center;color:var(--muted);font-size:12px}
+.live-goals{display:grid;gap:5px;margin:10px 0 0;padding:0;list-style:none;text-align:center;font-size:12px}
+.live-goals small{color:var(--muted)}
+.live-attribution{color:var(--muted);font-size:12px}
+.live-attribution a,.live-retry{color:var(--accent);text-decoration:underline}
+.live-retry{margin-left:8px;background:none;border:0;cursor:pointer;font:inherit}
+@media(max-width:800px){.live-grid{grid-template-columns:1fr}}
