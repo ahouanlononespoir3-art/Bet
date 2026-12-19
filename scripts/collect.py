@@ -163,27 +163,39 @@ except Exception as exc:
 # The pre-existing API Ninjas integration remains optional; one request per selected league.
 ninjas_key=os.getenv("FOOTBALL_API_NINJAS_KEY","")
 if ninjas_key:
-    league_names={"epl":"epl","laliga":"laliga","bundesliga":"bundesliga","seriea":"seriea","ligue1":"ligue1","ucl":"ucl","uel":"uel","mls":"mls"}
-    leagues=[x.strip().lower() for x in os.getenv("FOOTBALL_API_NINJAS_LEAGUES","epl,laliga,bundesliga,seriea,ligue1").split(",") if x.strip()][:5]
-    n=0
-    for league in leagues:
+    configured_ninjas_leagues=os.getenv("FOOTBALL_API_NINJAS_LEAGUES","").strip()
+    ninjas_league_list=configured_ninjas_leagues or "epl,laliga,bundesliga,seriea,ligue1"
+    leagues=[x.strip().lower() for x in ninjas_league_list.split(",") if x.strip()][:5]
+    n=0; successful=0; failures=[]; limited=False
+    for index,league in enumerate(leagues):
         try:
-            rows=fetch(os.getenv("API_NINJAS_BASE_URL","https://api.api-ninjas.com").rstrip("/")+"/v1/soccermatches?league="+league,{"X-Api-Key":ninjas_key})
-            if not isinstance(rows,list): continue
-            for r in rows:
-                home=r.get("home_team") or {}; away=r.get("away_team") or {}; stamp=r.get("start_time")
-                if not stamp or not home.get("name") or not away.get("name"): continue
-                status=str(r.get("status") or "").lower()
-                score=[r.get("home_score"),r.get("away_score")] if status=="final" else None
-                if score and (None in score or not all(isinstance(x,(int,float)) for x in score)): score=None
-                comp={"epl":"epl","bundesliga":"bl1","laliga":"laliga","seriea":"seriea","ligue1":"ligue1"}.get(league,league)
-                add("football",comp,{"epl":"Premier League","bl1":"Bundesliga","laliga":"La Liga","seriea":"Serie A","ligue1":"Ligue 1"}.get(comp,comp.upper()),
-                    home["name"],away["name"],stamp,True,"finished" if score else "scheduled",score,"api-ninjas",True); n+=1
+            url=os.getenv("API_NINJAS_BASE_URL","https://api.api-ninjas.com").rstrip("/")+"/v1/soccermatches?"+urllib.parse.urlencode({"league":league})
+            rows=fetch(url,{"X-Api-Key":ninjas_key})
+            if not isinstance(rows,list):
+                failures.append(f"{league}: réponse JSON inattendue")
+            else:
+                successful+=1
+                for r in rows:
+                    home=r.get("home_team") or {}; away=r.get("away_team") or {}; stamp=r.get("start_time")
+                    if not stamp or not home.get("name") or not away.get("name"): continue
+                    status=str(r.get("status") or "").lower()
+                    score=[r.get("home_score"),r.get("away_score")] if status=="final" else None
+                    if score and (None in score or not all(isinstance(x,(int,float)) for x in score)): score=None
+                    comp={"epl":"epl","bundesliga":"bl1","laliga":"laliga","seriea":"seriea","ligue1":"ligue1"}.get(league,league)
+                    add("football",comp,{"epl":"Premier League","bl1":"Bundesliga","laliga":"La Liga","seriea":"Serie A","ligue1":"Ligue 1"}.get(comp,comp.upper()),
+                        home["name"],away["name"],stamp,True,"finished" if score else "scheduled",score,"api-ninjas",True); n+=1
         except urllib.error.HTTPError as exc:
-            if exc.code==429: break
-        except Exception: pass
-        time.sleep(7)
-    report("api-ninjas","API Ninjas","https://api-ninjas.com/api/soccermatches",n,"ok" if n else "error","Connecteur existant. Limite à cinq compétitions par collecte.")
+            failures.append(f"{league}: {safe_request_error(exc)}")
+            if exc.code==429: limited=True
+            if exc.code in {401,403,429}: break
+        except Exception as exc:
+            failures.append(f"{league}: {safe_request_error(exc)}")
+        if index+1<len(leagues): time.sleep(7)
+    state="limited" if limited else "ok" if successful else "error"
+    detail=f"{successful}/{len(leagues)} compétitions interrogées avec succès, {n} matchs reçus."
+    if failures: detail+=" Erreurs: "+"; ".join(failures[:3])+"."
+    if limited: detail+=" Quota API atteint; nouvelle tentative à la prochaine collecte."
+    report("api-ninjas","API Ninjas","https://api-ninjas.com/api/soccermatches",n,state,detail)
 else: report("api-ninjas","API Ninjas","https://api-ninjas.com/api/soccermatches",0,"disabled","Clé gratuite facultative non configurée.")
 
 # The pre-existing API-Football integration stays optional and is capped to five configured leagues.
