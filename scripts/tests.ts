@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import { analyze, combinations, learnedWeights, settle } from "../src/lib/money/engine";
+import type { MoneyEvent, Prediction } from "../src/lib/money/types";
+import { parseCsv } from "../src/lib/money/csv";
+const football=(id:string,home:string,away:string,date:string,score?:[number,number]):MoneyEvent=>({
+  id,sport:"football",competition:"test",competitionName:"Test",home,away,startsAt:date+"T15:00:00Z",timeKnown:true,
+  status:score?"finished":"scheduled",sources:["test"],...(score?{score}:{})
+});
+const history=[
+ football("1","A","C","2024-01-01",[2,0]),football("2","B","A","2024-01-08",[1,1]),
+ football("3","A","B","2024-01-15",[2,1]),football("4","C","B","2024-01-20",[0,1]),
+ football("5","B","C","2024-01-25",[2,2]),football("6","C","A","2024-02-01",[1,2]),
+ football("7","A","C","2024-02-08",[3,0]),football("8","B","A","2024-02-15",[0,1])
+];
+const event=football("future","A","B","2024-03-01");
+const now=new Date("2024-02-20T12:00:00Z");
+const prediction=analyze(event,[...history,event],[],now);
+assert.equal(prediction.eventId,event.id);
+assert.equal(prediction.picks.length,4,"Football should always have the main pick and three complementary markets.");
+assert.equal(prediction.picks[0].market,"result");
+assert(prediction.confidence>=0&&prediction.confidence<=100);
+for(const pick of prediction.picks) assert(pick.probability>=0&&pick.probability<=1);
+const later=football("later","A","B","2030-01-01",[0,99]);
+assert.deepEqual(analyze(event,[...history,event],[],now).picks,analyze(event,[...history,event,later],[],now).picks,"Future results must not influence earlier forecasts.");
+assert.equal(settle(football("done","A","B","2024-03-01",[2,1]),prediction.picks[0]),prediction.picks[0].selection==="home"?"win":"loss");
+assert.equal(settle(football("unknown","A","B","2024-03-01"),prediction.picks[0]),"pending");
+assert.equal(settle({...event,status:"postponed"},prediction.picks[0]),"void");
+const nba={...event,id:"nba",sport:"basketball" as const,competition:"nba",competitionName:"NBA",home:"H",away:"V"};
+const nbap=analyze(nba,[],[],now);
+assert.equal(nbap.picks.length,3,"Basketball should have winner, total, and handicap estimates.");
+assert(nbap.picks.every(x=>x.probability>=0&&x.probability<=1));
+const items=[event,{...event,id:"second",home:"C",away:"D"},{...event,id:"third",home:"E",away:"F"}].map((e,i)=>({
+  event:e,prediction:{...prediction,eventId:e.id,picks:[{...prediction.picks[0],probability:.8-i*.1}]} as Prediction
+}));
+const combos=combinations([...items,items[0]]);
+assert.equal(combos.length,2);
+assert(combos.every(c=>new Set(c.map(x=>x.event.id)).size===c.length),"A combination cannot repeat an event.");
+assert.deepEqual(learnedWeights(history,[prediction],"football",now),{},"Unsettled forecasts cannot update source weights.");
+const csv=parseCsv("sport,competition,home,away,startsAt,status,homeScore,awayScore\nfootball,Premier League,Arsenal FC,Leeds United FC,2027-01-10T15:00:00Z,scheduled,,");
+assert.equal(csv.length,1);assert.equal(csv[0].competition,"epl");assert(csv[0].sources.includes("csv-import"));
+assert.throws(()=>parseCsv("sport,home\nfootball,Arsenal"),/manquantes/);
+console.log("MONEY engine tests passed.");

@@ -19,3 +19,13 @@ Thumbs.db
 
 # Local development databases
 *.db
+
+# Vercel project links and TypeScript build cache
+.vercel/
+*.tsbuildinfo
+*.money-admin.env
+.money-admin.env
+.money-admin-credentials.txt
+.vercel
+.env*
+/next-env.d.ts

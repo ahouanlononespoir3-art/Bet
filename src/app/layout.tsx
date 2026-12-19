@@ -1,24 +1,14 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { Shell } from "@/components/shell";
+import { RegisterSW } from "@/components/register-sw";
 import "./globals.css";
-
 export const metadata: Metadata = {
-  title: "SportPredict AI — Analyse sportive",
-  description:
-    "Espace privé d'analyse statistique et de probabilités sportives.",
-  robots: {
-    index: false,
-    follow: false,
-  },
+  title: {default:"MONEY — Analyse sportive",template:"%s · MONEY"},
+  description:"Pronostics sportifs statistiques, transparents et gratuits. Les estimations ne garantissent aucun gain.",
+  applicationName:"MONEY", appleWebApp:{capable:true,title:"MONEY",statusBarStyle:"default"},
+  icons:{icon:"/icon.svg",apple:"/icon-192.png"}
 };
-
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
-  return (
-    <html lang="fr">
-      <body>{children}</body>
-    </html>
-  );
+export const viewport:Viewport={themeColor:"#101c35",width:"device-width",initialScale:1};
+export default function RootLayout({children}:{children:React.ReactNode}) {
+  return <html lang="fr" suppressHydrationWarning><body><Shell>{children}</Shell><RegisterSW/></body></html>;
 }
