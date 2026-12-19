@@ -124,6 +124,42 @@ for sport,league_id,league_name in [("basketball",4387,"NBA"),("baseball",4424,"
 report("thesportsdb","TheSportsDB","https://www.thesportsdb.com/",count,"limited" if limited else "ok" if count else "error",
        "Quota atteint, nouvelle tentative à la prochaine collecte." if limited else f"{count} événements de saison reçus, {errors} erreurs.")
 
+# NHL's schedule endpoint supplies current fixtures and final scores without an API key.
+# The user has obtained authorization for this personal integration; fetch once per refresh.
+try:
+    payload=fetch("https://api-web.nhle.com/v1/schedule/now")
+    nhl_count=0
+    final_states={"FINAL","OFF","FINAL_OT","FINAL_SO"}
+    postponed_states={"PPD","POSTPONED","CANCELED","CANCELLED"}
+    for day in payload.get("gameWeek",[]):
+        for row in day.get("games",[]):
+            if row.get("gameType") not in {2,3}: continue
+            home_team=row.get("homeTeam") or {}; away_team=row.get("awayTeam") or {}
+            def nhl_team_name(team):
+                place=team.get("placeNameWithPreposition") or team.get("placeName") or {}
+                common=team.get("commonName") or {}
+                place=place.get("default") if isinstance(place,dict) else place
+                common=common.get("default") if isinstance(common,dict) else common
+                return " ".join(str(part).strip() for part in (place,common) if part) or team.get("abbrev")
+            home,away=nhl_team_name(home_team),nhl_team_name(away_team)
+            start=row.get("startTimeUTC")
+            if not start or not home or not away: continue
+            state=str(row.get("gameState") or "").upper()
+            schedule_state=str(row.get("gameScheduleState") or "").upper()
+            if state in postponed_states or schedule_state in postponed_states:
+                status,score="postponed",None
+            elif state in final_states and home_team.get("score") is not None and away_team.get("score") is not None:
+                status,score="finished",[home_team["score"],away_team["score"]]
+            else:
+                status,score="scheduled",None
+            add("hockey","nhl","NHL",home,away,start,True,status,score,"nhl-api")
+            nhl_count+=1
+    report("nhl-api","NHL — calendrier officiel","https://www.nhl.com/schedule",nhl_count,"ok",
+           f"{nhl_count} matchs de saison régulière ou de séries reçus depuis le calendrier NHL.")
+except Exception as exc:
+    report("nhl-api","NHL — calendrier officiel","https://www.nhl.com/schedule",0,"error",
+           f"Calendrier temporairement indisponible ({safe_request_error(exc)}).")
+
 # The pre-existing API Ninjas integration remains optional; one request per selected league.
 ninjas_key=os.getenv("FOOTBALL_API_NINJAS_KEY","")
 if ninjas_key:

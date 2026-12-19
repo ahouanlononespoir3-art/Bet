@@ -18,6 +18,10 @@ Le collecteur tente la saison en cours, puis au maximum les deux précédentes s
 
 API-Sports annonce un palier gratuit de 100 requêtes par jour et par API; les quotas et les compétitions disponibles dépendent du compte et peuvent changer. Vérifier le tableau de bord du compte avant d’augmenter la fréquence ou le nombre de compétitions.
 
+### Hockey NHL
+
+Le collecteur utilise le calendrier NHL `https://api-web.nhle.com/v1/schedule/now` (une requête par collecte planifiée, toutes les six heures), pour les rencontres de saison régulière et de séries. Les horaires et scores finaux sont normalisés et attribués à `nhl-api`; une rencontre est fusionnée avec API-Hockey si les équipes, la compétition et le jour concordent. L’activation est couverte par l’autorisation obtenue par le propriétaire du projet. La route est fournie par le service NHL et peut évoluer; le collecteur conserve alors les autres sources si elle est indisponible.
+
 Ne pas contourner les limites, les contrôles d’accès ou les règles de collecte. Attendre la prochaine fenêtre si le quota est atteint.
 
 ## Importer un CSV
