@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 type LiveMatch = {
   id: string;
+  sourceId: string;
+  eventStartAt?: string;
   competition: string;
   home: string;
   away: string;
@@ -15,12 +17,24 @@ type LiveMatch = {
   goalEvents: { player: string; minute: string }[];
 };
 type Feed = { source: string; sourceUrl: string; updatedAt: string; refreshSeconds: number; matches: LiveMatch[] };
+type MatchDetails = {
+  sourceUrl: string;
+  updatedAt: string;
+  halfTimeScore?: [number, number];
+  summary?: { goals: number; cards: number };
+  events: { player: string; minute: string; type: "goal" | "yellow-card" | "red-card"; team: string }[];
+  stats: { label: string; home: string; away: string }[];
+};
 
 export function LiveScores() {
   const [feed, setFeed] = useState<Feed | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [competition, setCompetition] = useState("Toutes");
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [details, setDetails] = useState<Record<string, MatchDetails>>({});
+  const [detailErrors, setDetailErrors] = useState<Record<string, string>>({});
+  const [detailLoading, setDetailLoading] = useState<Record<string, boolean>>({});
 
   const refresh = useCallback(async () => {
     try {
@@ -46,6 +60,23 @@ export function LiveScores() {
 
   const competitions = useMemo(() => ["Toutes", ...new Set((feed?.matches ?? []).map((match) => match.competition))], [feed]);
   const matches = (feed?.matches ?? []).filter((match) => competition === "Toutes" || match.competition === competition);
+
+  const loadDetails = useCallback(async (match: LiveMatch, retry = false) => {
+    setExpandedId(match.id);
+    if (details[match.id] || (detailErrors[match.id] && !retry)) return;
+    setDetailLoading((current) => ({ ...current, [match.id]: true }));
+    setDetailErrors((current) => ({ ...current, [match.id]: "" }));
+    try {
+      const response = await fetch(`/api/v1/live/${encodeURIComponent(match.sourceId || match.id)}/details`, { cache: "no-store" });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Les faits détaillés sont indisponibles.");
+      setDetails((current) => ({ ...current, [match.id]: payload as MatchDetails }));
+    } catch (cause) {
+      setDetailErrors((current) => ({ ...current, [match.id]: cause instanceof Error ? cause.message : "Les faits détaillés sont indisponibles." }));
+    } finally {
+      setDetailLoading((current) => ({ ...current, [match.id]: false }));
+    }
+  }, [details, detailErrors]);
 
   return <div className="live-page">
     <div className="live-toolbar panel">
@@ -81,6 +112,36 @@ export function LiveScores() {
         {match.goalEvents.length > 0 && <ul className="live-goals" aria-label="Buts">
           {match.goalEvents.map((goal, index) => <li key={`${goal.player}-${goal.minute}-${index}`}><span>⚽</span> {goal.player} · {goal.minute}</li>)}
         </ul>}
+        <button className="live-details-toggle" type="button" aria-expanded={expandedId === match.id}
+          onClick={() => expandedId === match.id ? setExpandedId(null) : void loadDetails(match)}>
+          {expandedId === match.id ? "Masquer les faits" : "Faits marquants et statistiques"}
+        </button>
+        {expandedId === match.id && <div className="live-details" id={`details-${match.id}`}>
+          {detailLoading[match.id] && <p className="muted" role="status">Chargement des faits de la rencontre…</p>}
+          {detailErrors[match.id] && <div className="live-detail-error" role="status">
+            <span>{detailErrors[match.id]}</span>
+            <button type="button" onClick={() => void loadDetails(match, true)}>Réessayer</button>
+          </div>}
+          {details[match.id] && <>
+            {details[match.id].halfTimeScore && <p className="live-detail-summary">Mi-temps : {details[match.id].halfTimeScore![0]} – {details[match.id].halfTimeScore![1]}</p>}
+            {details[match.id].summary && <p className="live-detail-summary">{details[match.id].summary!.goals} buts · {details[match.id].summary!.cards} cartons</p>}
+            {details[match.id].events.length > 0 && <ul className="live-detail-events" aria-label="Événements du match">
+              {details[match.id].events.map((event, index) => <li key={`${event.minute}-${event.player}-${index}`}>
+                <span>{event.type === "goal" ? "⚽ But" : event.type === "red-card" ? "🟥 Carton rouge" : "🟨 Carton jaune"}</span>
+                <strong>{event.player}</strong><span>{event.team} · {event.minute}</span>
+              </li>)}
+            </ul>}
+            {details[match.id].stats.length > 0 && <div className="live-detail-stats" aria-label="Statistiques du match">
+              <div className="live-detail-stats-head"><strong>{match.home}</strong><span>Statistique</span><strong>{match.away}</strong></div>
+              {details[match.id].stats.map((stat) => <div className="live-detail-stat" key={stat.label}>
+                <strong>{stat.home}</strong><span>{stat.label}</span><strong>{stat.away}</strong>
+              </div>)}
+            </div>}
+            {details[match.id].events.length === 0 && details[match.id].stats.length === 0 && <p className="muted">Aucun autre fait n’est affiché par la source.</p>}
+            <p className="live-detail-source">Source des faits : <a href={details[match.id].sourceUrl} target="_blank" rel="noreferrer">PariFoot</a>
+              {" · "}{new Date(details[match.id].updatedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" })} (Paris)</p>
+          </>}
+        </div>}
       </article>)}
     </div>}
 

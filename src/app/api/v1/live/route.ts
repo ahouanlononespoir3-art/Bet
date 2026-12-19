@@ -9,6 +9,14 @@ function normalizeTeam(value: string) {
     .replace(/\b(fc|afc|cf|sc|club)\b/g, " ").replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
 }
 
+function sameFixture(homeA: string, awayA: string, homeB: string, awayB: string) {
+  const aHome = normalizeTeam(homeA);
+  const aAway = normalizeTeam(awayA);
+  const bHome = normalizeTeam(homeB);
+  const bAway = normalizeTeam(awayB);
+  return (aHome === bHome && aAway === bAway) || (aHome === bAway && aAway === bHome);
+}
+
 export async function GET() {
   try {
     const response = await fetch("https://www.parifoot.com/live/", {
@@ -30,18 +38,18 @@ export async function GET() {
 
     const now = Date.now();
     const matches = parsePariFootLive(html).map((match) => {
-      const home = normalizeTeam(match.home);
-      const away = normalizeTeam(match.away);
       const linkedEvent = data.events.filter((event) => {
-        if (event.sport !== "football" || normalizeTeam(event.home) !== home || normalizeTeam(event.away) !== away) return false;
+        if (event.sport !== "football" || !sameFixture(event.home, event.away, match.home, match.away)) return false;
         return Math.abs(Date.parse(event.startsAt) - now) <= 36 * 60 * 60 * 1000;
       }).sort((a, b) => Math.abs(Date.parse(a.startsAt) - now) - Math.abs(Date.parse(b.startsAt) - now))[0];
       const sources = [...new Set([...(linkedEvent?.sources ?? []), "parifoot-live"])];
       return {
         ...match,
+        sourceId: match.id,
         id: linkedEvent?.id ?? match.id,
         competition: linkedEvent?.competitionName ?? match.competition,
         eventSources: sources,
+        ...(linkedEvent ? { eventStartAt: linkedEvent.startsAt } : {}),
       };
     });
 
