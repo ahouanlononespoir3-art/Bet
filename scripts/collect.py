@@ -1,6 +1,8 @@
 """Collect public sports results. Network failures leave the previous snapshot intact."""
 import concurrent.futures, datetime as dt, hashlib, json, os, re, time, unicodedata
-import urllib.error, urllib.parse, urllib.request
+from html.parser import HTMLParser
+from zoneinfo import ZoneInfo
+import urllib.error, urllib.parse, urllib.request, urllib.robotparser
 from api_sports import is_nfl_league, is_season_access_error, normalize_game, normalize_nba_game, select_leagues
 UTC=dt.timezone.utc
 NOW=dt.datetime.now(UTC)
@@ -20,6 +22,11 @@ def norm(s):
 def fetch(url, headers=None):
     req=urllib.request.Request(url,headers={"User-Agent":"MoneySports/2.0 (public data research)","Accept":"application/json",**(headers or {})})
     with urllib.request.urlopen(req,timeout=15) as res: return json.load(res)
+def fetch_text(url, accept):
+    req=urllib.request.Request(url,headers={
+        "User-Agent":"MoneySports/2.0 (+https://money-sportpredict.vercel.app; public fixture metadata only)",
+        "Accept":accept})
+    with urllib.request.urlopen(req,timeout=15) as res: return res.read().decode("utf-8","replace")
 def fetch_api_sports(url, key):
     req=urllib.request.Request(url,headers={"x-apisports-key":key})
     opener=urllib.request.build_opener()
@@ -56,6 +63,22 @@ def add(sport,league,league_name,home,away,start,known,status,score,source, exis
         if score is not None: e["score"],e["status"]=score,status
 def report(id,name,url,count,state,detail):
     providers.append(dict(id=id,name=name,url=url,count=count,state=state,detail=detail,checkedAt=STAMP))
+
+class PublicFixtureLinks(HTMLParser):
+    """Extract only public match links and their visible fixture labels."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.links=[]
+        self.active=None
+    def handle_starttag(self, tag, attrs):
+        if tag.lower()=="a":
+            self.active={"href":dict(attrs).get("href", ""),"text":[]}
+    def handle_data(self, data):
+        if self.active is not None: self.active["text"].append(data)
+    def handle_endtag(self, tag):
+        if tag.lower()=="a" and self.active is not None:
+            self.links.append((self.active["href"]," ".join(self.active["text"])))
+            self.active=None
 LEAGUES={"en.1":("Premier League","epl"),"de.1":("Bundesliga","bl1"),
          "es.1":("La Liga","laliga"),"it.1":("Serie A","seriea"),"fr.1":("Ligue 1","ligue1")}
 year=NOW.year if NOW.month>=7 else NOW.year-1
@@ -340,4 +363,62 @@ if token:
         report("football-data","football-data.org","https://www.football-data.org/",n,"ok","Correspondances avec OpenFootball.")
     except Exception: report("football-data","football-data.org","https://www.football-data.org/",0,"error","Accès ou quota indisponible.")
 else: report("football-data","football-data.org","https://www.football-data.org/",0,"disabled","Jeton gratuit facultatif non configuré.")
+
+# PariFoot is used only to cross-check public fixture metadata from its homepage.
+# Its API paths are excluded by robots.txt; prediction text, odds, and promotions are not collected.
+parifoot_home="https://www.parifoot.com/"
+try:
+    robots_text=fetch_text("https://www.parifoot.com/robots.txt","text/plain")
+    robots=urllib.robotparser.RobotFileParser()
+    robots.set_url("https://www.parifoot.com/robots.txt")
+    robots.parse(robots_text.splitlines())
+    if not robots.can_fetch("MoneySports",parifoot_home):
+        report("parifoot","PariFoot — rencontres publiques",parifoot_home,0,"disabled","La politique robots.txt n'autorise pas la page d'accueil.")
+    else:
+        parser=PublicFixtureLinks()
+        parser.feed(fetch_text(parifoot_home,"text/html"))
+        matched=set()
+        local_zone=ZoneInfo("Europe/Paris")
+        for href,label in parser.links:
+            page=urllib.parse.urlparse(urllib.parse.urljoin(parifoot_home,href))
+            if page.hostname!="www.parifoot.com" or not page.path.startswith("/pronostics/"):
+                continue
+            page_match=re.search(r"/pronostics/(.+)-(\d{4}-\d{2}-\d{2})/?$",page.path)
+            if not page_match:
+                continue
+            teams=re.split(r"-vs-",urllib.parse.unquote(page_match.group(1)),maxsplit=1)
+            if len(teams)!=2:
+                continue
+            try: match_day=dt.date.fromisoformat(page_match.group(2))
+            except ValueError: continue
+            if match_day<NOW.date() or match_day>NOW.date()+dt.timedelta(days=14):
+                continue
+            home_slug,away_slug=(norm(team.replace("-"," ")) for team in teams)
+            possible=[]
+            for event in events.values():
+                if event["sport"]!="football" or event["status"]!="scheduled":
+                    continue
+                try: event_day=dt.datetime.fromisoformat(event["startsAt"].replace("Z","+00:00")).astimezone(local_zone).date()
+                except (ValueError,TypeError): continue
+                if event_day==match_day and norm(event["home"])==home_slug and norm(event["away"])==away_slug:
+                    possible.append(event)
+            if len(possible)!=1:
+                continue
+            event=possible[0]
+            start=event["startsAt"]
+            known=event["timeKnown"]
+            local_time=re.search(r"\b([01]?\d|2[0-3]):([0-5]\d)\b",label)
+            if local_time and not known:
+                local_start=dt.datetime.fromisoformat(f"{match_day.isoformat()}T{int(local_time.group(1)):02d}:{local_time.group(2)}:00").replace(tzinfo=local_zone)
+                start=local_start.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00","Z")
+                known=True
+            add("football",event["competition"],event["competitionName"],event["home"],event["away"],start,known,
+                "scheduled",None,"parifoot",existing_only=True)
+            matched.add(event["id"])
+        report("parifoot","PariFoot — rencontres publiques",parifoot_home,len(matched),"ok",
+               f"Page publique consultée; {len(matched)} rencontre(s) du calendrier existant confirmée(s). Aucun conseil ni cote collecté.")
+except Exception as exc:
+    report("parifoot","PariFoot — rencontres publiques",parifoot_home,0,"error",
+           f"Page publique temporairement indisponible ({safe_request_error(exc)}).")
+
 print(json.dumps({"updatedAt":STAMP,"events":list(events.values()),"forecasts":[],"providers":providers},ensure_ascii=False))
