@@ -1,102 +1,71 @@
-# SportPredict AI
+# MONEY · analyses sportives
 
-Plateforme web privée d'analyse et de prédictions sportives : football, tennis, basketball et baseball.
+Plateforme gratuite et indépendante d’estimations sportives, en français et adaptée au téléphone. MONEY n’accepte pas de paris. Les probabilités sont des estimations sans garantie de gain.
 
-## État actuel
+## Démarrer en local
 
-Le dépôt contient une interface Next.js, une API Python/FastAPI, une connexion administrateur et une base SQLAlchemy. SQLite est utilisé par défaut en développement ; PostgreSQL est prévu pour le déploiement.
+1. Installer Node.js 24 et Python 3.
+2. Dans le dossier du projet, lancer npm ci.
+3. Lancer npm run refresh pour collecter les rencontres et générer les prévisions de départ.
+4. Lancer npm run dev et ouvrir http://localhost:3000.
 
-Le moteur football v3 est un modèle statistique explicable (Poisson), pas encore une IA entraînée. Il examine les dix derniers matchs terminés de chaque équipe, les adversaires, les scores, les buts marqués/encaissés, la forme récente, les performances domicile/extérieur, les confrontations directes et les moyennes globales présentes en base. Il calcule des probabilités 1X2, over/under et BTTS, et s'abstient lorsque l'échantillon est trop faible. Le seuil de publication de 62 % est provisoire et ne garantit aucun résultat.
+Les pages publiques sont accessibles sans compte. /admin est réservé à l’administrateur et requiert ADMIN_USERNAME, ADMIN_PASSWORD_HASH et un AUTH_SECRET d’au moins 32 caractères. Configurez ces secrets dans l’hébergement. N’utilisez jamais la même valeur que dans un autre compte.
 
-## Fournisseurs football
+## Sources gratuites
 
-Deux fournisseurs complémentaires sont désormais intégrés :
+- OpenFootball, fichiers JSON ouverts des résultats et calendriers de football, licence CC0.
+- OpenLigaDB, résultats et horaires de football complémentaires, avec attribution et licence ODbL.
+- TheSportsDB, événements de la saison NBA, MLB, NHL et NFL avec quota public limité. Les erreurs de quota ne bloquent pas la collecte.
+- football-data.org, API gratuite facultative. Ajouter FOOTBALL_DATA_TOKEN comme secret GitHub Actions.
+- API Ninjas et API-Football, connecteurs historiques conservés et désactivés sans clé. Ils ne sont sollicités que si leurs clés sont renseignées. N’utilisez qu’un accès gratuit et respectez les limites de votre compte.
 
-1. API Ninjas : source principale pour les calendriers et résultats de la saison en cours sur les compétitions couvertes par son offre gratuite. La documentation indique notamment Premier League, Liga, Bundesliga, Serie A, Ligue 1, Ligue des champions, Ligue Europa et MLS. Le forfait gratuit ne fournit pas les scores/minutes en direct ; les résultats finaux sont disponibles après les matchs.
-2. API-Football / API-Sports : source complémentaire pour les saisons historiques autorisées par le forfait du compte. Le forfait gratuit peut ne pas inclure la saison en cours.
+Aucun site privé n’est scrapé. Les collecteurs utilisent les API documentées et les fichiers publics, limitent les requêtes et enregistrent l’état des sources. OpenLigaDB est attribué dans l’interface. Consultez les conditions en vigueur des fournisseurs.
 
-La couverture et les quotas doivent être vérifiés dans les comptes fournisseurs. L'offre gratuite API Ninjas n'autorise pas l'utilisation commerciale. Consulte les conditions officielles avant toute utilisation publique ou commerciale.
+## Prévisions et transparence
 
-Pour éviter de compter deux fois des rencontres dans les statistiques globales, configure API-Football uniquement sur des saisons historiques qui ne chevauchent pas les compétitions/saisons importées par API Ninjas.
+Le football utilise les scores historiques d’une compétition, une distribution de Poisson et un classement Elo. Le basketball, le baseball, le hockey et le football américain reçoivent une estimation du vainqueur et des seuils de total et de handicap. Les seuils de ces marchés sont des lignes statistiques, pas des cotes.
 
-## Prérequis
+Chaque événement a un choix principal, des marchés supplémentaires adaptés au sport, un score de confiance distinct de la probabilité, une explication et une provenance. Lorsque les données manquent, le modèle produit une estimation de secours de confiance faible. Les scores passés ne sont jamais utilisés avant leur résultat.
 
-- Node.js 20.9 ou plus récent
-- npm
-- Python 3.11 à 3.13 recommandé
+L’accord présenté dans une fiche compare les modèles Poisson/Forme et Elo. Les fournisseurs actifs apportent des calendriers et des résultats, pas des pronostics indépendants. L’application ne prétend pas à un consensus de pronostiqueurs externes.
 
-## Secrets et configuration
+Les combinés utilisent des rencontres distinctes et les probabilités du choix principal. Leur produit suppose l’indépendance et reste indicatif. Une cote n’est affichée que si elle a été fournie. Aucune cote cible n’est fabriquée.
 
-1. Copier le fichier .env.example vers .env.local à la racine pour Next.js et vers backend/.env pour FastAPI.
-2. Définir le même INTERNAL_API_TOKEN dans les deux fichiers.
-3. Définir ADMIN_USERNAME, le hash bcrypt ADMIN_PASSWORD_HASH et AUTH_SECRET dans .env.local.
-4. Définir FOOTBALL_API_NINJAS_KEY dans backend/.env pour la saison en cours.
-5. Facultatif : définir API_FOOTBALL_KEY et FOOTBALL_IMPORT_LEAGUES pour l'historique.
-6. Ne jamais publier les fichiers contenant des secrets.
+## Mise à jour automatique
 
-Créer une clé API Ninjas : https://api-ninjas.com/register
+GitHub Actions lance l’actualisation toutes les six heures et enregistre le nouvel instantané. Les commits sur main déclenchent un déploiement Vercel si le dépôt est relié à l’application. Un lancement manuel est disponible dans l’onglet Actions. Les tests web et backend sont aussi exécutés sur les branches de travail et les demandes de fusion.
 
-## Démarrer le frontend
+Secrets GitHub facultatifs : FOOTBALL_DATA_TOKEN, FOOTBALL_API_NINJAS_KEY, API_FOOTBALL_KEY.
 
-~~~
-npm install
-npm run dev
-~~~
+Variables GitHub facultatives : FOOTBALL_API_NINJAS_LEAGUES avec cinq compétitions maximum par collecte, et FOOTBALL_IMPORT_LEAGUES avec cinq paires identifiant:saison maximum.
 
-Ouvrir http://localhost:3000.
+Les données déjà intégrées restent consultables quand un fournisseur échoue. La collecte ne remplace pas un instantané valable par une réponse vide.
 
-## Démarrer le backend
+## API
 
-~~~
-python -m venv .venv
-# Windows PowerShell : .venv\Scripts\Activate.ps1
-pip install -r backend/requirements.txt
-uvicorn backend.main:app --reload --port 8000
-~~~
+- GET /api/v1?resource=upcoming
+- GET /api/v1?resource=history
+- GET /api/v1?resource=sources
 
-## Configuration des fournisseurs dans backend/.env
+Toutes les routes lisent le dernier instantané et répondent en JSON.
 
-~~~
-FOOTBALL_API_NINJAS_KEY=TA_CLE_API_NINJAS
-FOOTBALL_API_NINJAS_LEAGUES=epl,laliga,bundesliga,seriea,ligue1,ucl,uel,mls
-API_NINJAS_BASE_URL=https://api.api-ninjas.com
+## PWA, favoris et notifications
 
-API_FOOTBALL_KEY=TA_CLE_API_FOOTBALL
-FOOTBALL_IMPORT_LEAGUES=39:2024,61:2024
-API_FOOTBALL_BASE_URL=https://v3.football.api-sports.io
-~~~
+Le site propose l’installation PWA et une page hors ligne. Les favoris restent sur l’appareil. Le service worker peut afficher une notification push reçue. L’inscription et l’envoi automatique exigent un stockage durable et des clés VAPID, encore absents.
 
-Les valeurs API-Football sont des exemples : vérifie les identifiants de ligues et saisons accessibles dans ton compte. API Ninjas sélectionne automatiquement la saison courante lorsque le paramètre saison est omis.
+## Import CSV
 
-## Importer les données
+Un fichier CSV peut charger des calendriers et résultats vérifiés avec npm run import:csv -- --file chemin/rencontres.csv. Un modèle vide est fourni dans data/import-template.csv. Les colonnes obligatoires sont sport, competition, home, away, startsAt, status, homeScore et awayScore. La date doit être ISO, les scores sont renseignés uniquement après un résultat vérifié. L’import actualise l’instantané local, puis doit être commité et déployé.
 
-Depuis la racine du dépôt, après installation des dépendances :
+## Ajouter une source ou un sport
 
-~~~
-python -m backend.import_football
-~~~
+Le guide détaillé est disponible dans docs/SOURCES-ET-SPORTS.md. Toute nouvelle source doit respecter sa licence, utiliser un quota borné, signaler sa provenance et préserver un chemin de secours.
 
-L'import interroge chaque fournisseur configuré et enregistre les rencontres reçues. Une erreur chez l'un n'empêche pas l'import réussi de l'autre. L'import est idempotent par fournisseur et identifiant externe. Le connecteur API Ninjas parcourt les pages de 50 matchs pour chaque compétition configurée.
+## Vérifier les changements
 
-Le forfait gratuit API Ninjas masque les scores pendant les matchs en cours. Le système ne les utilise donc pas comme résultats terminés. Les matchs finalisés avec un score valide sont pris en compte.
+- npm test vérifie le moteur, les dates, les résultats et les combinés.
+- npm run typecheck vérifie les types.
+- npm run lint vérifie le style du code.
+- npm run backtest génère PERFORMANCE.md.
 
-## Routes internes
-
-- GET /api/v1/dashboard : métriques et pronostics en attente.
-- GET /api/v1/events : rencontres enregistrées.
-- GET /api/v1/events/{id}/analysis : analyse détaillée d'une rencontre.
-- GET /api/v1/providers : état de configuration des deux fournisseurs.
-- POST /api/v1/import/football : import multi-fournisseur.
-
-Toutes les routes /api/v1 nécessitent l'en-tête X-Internal-Token.
-
-## Qualité et limites
-
-- Les tests backend sont dans backend/tests.
-- Les rencontres conservent leur source, identifiant externe, JSON source et heure de collecte.
-- Les migrations de schéma versionnées restent à ajouter.
-- Le contrôle automatique et la surveillance de fraîcheur des résultats restent à intégrer.
-- Le modèle doit être évalué hors échantillon (Brier Score, calibration et comparaison à une référence) avant de considérer ses probabilités comme fiables.
-- Les moteurs tennis, basketball et baseball ne sont pas encore implémentés.
-- Un dépôt privé ne rend pas automatiquement le site déployé privé.
-- Les probabilités ne garantissent jamais un résultat ou un gain.
+Le backend FastAPI et ses connecteurs historiques restent dans backend/ pour compatibilité. L’interface actuelle lit un instantané mis à jour par GitHub Actions. Les secrets d’administration doivent être configurés séparément dans Vercel.
