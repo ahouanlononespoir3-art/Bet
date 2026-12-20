@@ -506,8 +506,14 @@ for row in xbet_events:
                       "livePeriod", "liveClock", "stage", "venue"):
             if field in row:
                 target[field] = row[field]
+        if "sources" in row:
+            target["sources"] = sorted(set(target.get("sources", [])) | set(row["sources"]))
+        source_event_ids = {
+            str(value) for key, value in row.get("sourceIds", {}).items()
+            if key.startswith("1xbet") and value is not None
+        }
         for odd in xbet_odds:
-            if odd.get("sourceEventId") == row.get("sourceIds", {}).get("1xbet"):
+            if str(odd.get("sourceEventId")) in source_event_ids:
                 bookmaker_odds.append({**odd, "eventId": event_key, "sport": row["sport"],
                     "competition": row["competitionName"], "home": row["home"], "away": row["away"],
                     "startsAt": row["startsAt"], "bookmaker": "1xBet", "reversedTeams": False})

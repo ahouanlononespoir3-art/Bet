@@ -32,6 +32,8 @@ SPORTS = {
     "table tennis": "table-tennis",
     "handball": "handball",
     "rugby": "rugby",
+    "american football": "american-football",
+    "australian football": "australian-football",
 }
 STAT_ALLOWLIST = {
     "xg", "attaques", "attaques dangereuses", "possession %",
@@ -413,26 +415,201 @@ def _fetch_one_feed(feed_name: str, url: str, stamp: str, bets_model: dict, bets
     return [], [], provider
 
 
+
+LEGACY_SPORTS = (
+    ("football", 1, "Football"),
+    ("tennis", 3, "Tennis"),
+    ("basketball", 4, "Basketball"),
+    ("baseball", 8, "Baseball"),
+    ("volleyball", 9, "Volleyball"),
+    ("hockey", 6, "Ice Hockey"),
+)
+
+
+def _legacy_feed_url(sport_id: int) -> str:
+    from urllib.parse import urlencode
+    params = {
+        "sports": str(sport_id),
+        "count": "100",
+        "lng": "fr",
+        "tf": "1500000",
+        "tz": "0",
+        "country": "25",
+        "partner": "242",
+        "ref": "242",
+        "mode": "4",
+        "getEmpty": "true",
+        "virtualSports": "true",
+    }
+    return "https://1xbet.bj/service-api/LineFeed/Get1x2_VZip?" + urlencode(params)
+
+
+def _walk_legacy_nodes(value: Any):
+    if isinstance(value, list):
+        for child in value[:2000]:
+            yield from _walk_legacy_nodes(child)
+    elif isinstance(value, dict):
+        yield value
+
+
+def _legacy_groups(row: dict) -> list[dict]:
+    grouped: dict[str, dict] = {}
+    for node in _walk_legacy_nodes(row.get("E", [])):
+        if not all(key in node for key in ("G", "T", "C")):
+            continue
+        group_id = _clean(node.get("G"))
+        group = grouped.setdefault(group_id, {"groupId": group_id, "events": []})
+        group["events"].append({
+            "type": node.get("T"),
+            "cf": node.get("C"),
+            "parameter": node.get("P"),
+        })
+    for group_node in _walk_legacy_nodes(row.get("GE", [])):
+        group_id = group_node.get("G", group_node.get("groupId"))
+        nested = group_node.get("E", group_node.get("events"))
+        if group_id is not None and isinstance(nested, (list, dict)):
+            group = grouped.setdefault(_clean(group_id), {"groupId": group_id, "events": []})
+            group["events"].append(nested)
+    return list(grouped.values())
+
+
+def normalize_legacy_row(
+    row: dict,
+    sport_name: str,
+    stamp: str,
+    bets_model: dict | None = None,
+    bets_model_group: dict | None = None,
+) -> tuple[dict | None, list[dict]]:
+    event_id = _clean(row.get("I") or row.get("id"))
+    home = _clean(row.get("O1") or row.get("O1E") or row.get("O1N"))
+    away = _clean(row.get("O2") or row.get("O2E") or row.get("O2N"))
+    start_raw = row.get("S") or row.get("startTs")
+    starts_at = _utc_timestamp(start_raw)
+    if not event_id or not home or not away or not starts_at:
+        return None, []
+    start_dt = dt.datetime.fromisoformat(starts_at.replace("Z", "+00:00"))
+    if start_dt <= dt.datetime.now(dt.timezone.utc):
+        return None, []
+    competition_name = _clean(row.get("LE") or row.get("LEng") or row.get("L")) or "Compétition non renseignée"
+    country_name = _clean(row.get("LC") or row.get("countryName"))
+    raw_event = {
+        "id": event_id,
+        "startTs": start_raw,
+        "sport": {"name": sport_name},
+        "liga": {"name": competition_name, "id": row.get("LI"), "countryName": country_name},
+        "opponent1": {"fullName": home},
+        "opponent2": {"fullName": away},
+        "eventGroups": _legacy_groups(row),
+    }
+    normalized = normalize_feed([raw_event])
+    if not normalized:
+        return None, []
+    event = normalized[0]
+    event["sources"] = sorted(set(event.get("sources", [])) | {"1xbet-weekly-feed"})
+    event.setdefault("sourceIds", {})["1xbetLegacy"] = event_id
+    odds = normalize_odds(raw_event, stamp, bets_model, bets_model_group)
+    return event, odds
+
+
+def fetch_legacy_week(stamp: str, bets_model: dict, bets_model_group: dict) -> tuple[list[dict], list[dict], dict]:
+    provider = {
+        "id": "1xbet-weekly-feed",
+        "name": "1xBet — calendrier à venir",
+        "url": "https://1xbet.bj/fr",
+        "count": 0,
+        "state": "limited",
+        "checkedAt": stamp,
+        "detail": "Flux hebdomadaire public non vérifié.",
+        "oddsCount": 0,
+    }
+    events: list[dict] = []
+    odds: dict[str, dict] = {}
+    details: list[str] = []
+    errors: list[str] = []
+    for sport_key, sport_id, sport_name in LEGACY_SPORTS:
+        request = urllib.request.Request(
+            _legacy_feed_url(sport_id),
+            headers={"User-Agent": USER_AGENT, "Accept": "application/json", "Accept-Language": "fr"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=12) as response:
+                if response.status != 200:
+                    raise RuntimeError(f"HTTP {response.status}")
+                raw = response.read(MAX_BYTES + 1)
+            if len(raw) > MAX_BYTES:
+                raise RuntimeError("Réponse supérieure à la limite de 8 Mo.")
+            payload = json.loads(raw.decode("utf-8", "replace"))
+            rows = payload.get("Value", []) if isinstance(payload, dict) else []
+            if isinstance(rows, dict):
+                rows = rows.get("Value", rows.get("Games", []))
+            if not isinstance(rows, list):
+                rows = []
+            sport_count = 0
+            sport_odds = 0
+            for row in rows[:100]:
+                if not isinstance(row, dict):
+                    continue
+                event, event_odds = normalize_legacy_row(
+                    row, sport_name, stamp, bets_model, bets_model_group
+                )
+                if event is None:
+                    continue
+                event["sport"] = sport_key
+                events.append(event)
+                sport_count += 1
+                sport_odds += len(event_odds)
+                for odd in event_odds:
+                    odds[odd["id"]] = odd
+            details.append(f"{sport_name}: {sport_count} matchs")
+        except urllib.error.HTTPError as exc:
+            errors.append(f"{sport_name}: HTTP {exc.code}")
+            if exc.code in (400, 403, 404, 429, 503):
+                break
+        except Exception as exc:
+            errors.append(f"{sport_name}: {type(exc).__name__}")
+    provider["count"] = len(events)
+    provider["oddsCount"] = len(odds)
+    provider["state"] = "ok" if events else ("error" if errors else "limited")
+    provider["detail"] = (
+        "Flux public Get1x2_VZip (horizon étendu): "
+        + (", ".join(details) if details else "aucun événement reconnu")
+        + f"; {len(events)} rencontres et {len(odds)} cotes normalisées."
+        + ((" Erreurs: " + ", ".join(errors)) if errors else "")
+    )
+    return events, list(odds.values()), provider
+
+
 def fetch_authorized_events(stamp: str) -> tuple[list[dict], list[dict], list[dict]]:
     """Read both public sports feeds and retain normalized fixture and odds fields only."""
     bets_model, bets_model_group = load_bet_name_maps()
     prematch, prematch_odds, prematch_provider = _fetch_one_feed("prematch", PREMATCH_FEED_URL, stamp, bets_model, bets_model_group)
     live, live_odds, live_provider = _fetch_one_feed("live", LIVE_FEED_URL, stamp, bets_model, bets_model_group)
+    weekly, weekly_odds, weekly_provider = fetch_legacy_week(stamp, bets_model, bets_model_group)
 
-    # Merge duplicate events from both feeds. Live status, score and statistics take precedence.
-    merged: dict[tuple[str, str, str, str], dict] = {}
-    for event in prematch + live:
+    # Merge duplicate events while preserving both public-feed identifiers.
+    merged: dict[tuple[str, str, str, str, str], dict] = {}
+    for event in prematch + live + weekly:
         key = (
             event["sport"], event["competition"],
             event["home"].casefold(), event["away"].casefold(),
+            event["startsAt"][:10],
         )
         previous = merged.get(key)
-        if previous is None or event.get("status") == "live" or (
+        if previous is None:
+            merged[key] = event
+            continue
+        previous_ids = dict(previous.get("sourceIds", {}))
+        new_ids = dict(event.get("sourceIds", {}))
+        if previous_ids.get("1xbet") and new_ids.get("1xbet") and previous_ids["1xbet"] != new_ids["1xbet"]:
+            previous_ids["1xbetV3"] = previous_ids["1xbet"]
+        previous_ids.update(new_ids)
+        previous["sourceIds"] = previous_ids
+        previous["sources"] = sorted(set(previous.get("sources", [])) | set(event.get("sources", [])))
+        if event.get("status") == "live" or (
             event.get("status") == "finished" and previous.get("status") != "live"
         ):
+            event["sourceIds"] = previous_ids
+            event["sources"] = previous["sources"]
             merged[key] = event
-        elif previous:
-            sources = set(previous.get("sources", [])) | set(event.get("sources", []))
-            previous["sources"] = sorted(sources)
-    odds = {row["id"]: row for row in prematch_odds + live_odds}
-    return list(merged.values()), [prematch_provider, live_provider], list(odds.values())
+    odds = {row["id"]: row for row in prematch_odds + live_odds + weekly_odds}
+    return list(merged.values()), [prematch_provider, live_provider, weekly_provider], list(odds.values())

@@ -1,4 +1,4 @@
-export type Sport = "football" | "basketball" | "tennis" | "baseball" | "hockey" | "american-football" | "australian-football" | "rugby";
+export type Sport = "football" | "basketball" | "tennis" | "baseball" | "hockey" | "american-football" | "australian-football" | "rugby" | "volleyball" | "table-tennis" | "handball";
 export type EventStatus = "scheduled" | "finished" | "postponed";
 export type MoneyEvent = {
   id: string; sport: Sport; competition: string; competitionName: string;
@@ -32,10 +32,13 @@ export const sports: Record<Sport, {name: string; icon: string; draw: boolean}> 
   basketball: {name:"Basketball",icon:"🏀",draw:false},
   tennis: {name:"Tennis",icon:"🎾",draw:false},
   baseball: {name:"Baseball",icon:"⚾",draw:false},
-  hockey: {name:"Hockey",icon:"🏒",draw:false},
+  hockey: {name:"Hockey sur glace",icon:"🏒",draw:false},
   "american-football": {name:"Football américain",icon:"🏈",draw:false},
   "australian-football": {name:"Football australien (AFL)",icon:"🏉",draw:true},
-  rugby: {name:"Rugby",icon:"🏉",draw:true}
+  rugby: {name:"Rugby",icon:"🏉",draw:true},
+  volleyball: {name:"Volleyball",icon:"🏐",draw:false},
+  "table-tennis": {name:"Tennis de table",icon:"🏓",draw:false},
+  handball: {name:"Handball",icon:"🤾",draw:true}
 };
 export function formatDate(e: MoneyEvent) {
   return new Intl.DateTimeFormat("fr-FR", e.timeKnown

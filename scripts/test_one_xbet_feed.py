@@ -1,7 +1,7 @@
 import datetime as dt
 import unittest
 
-from one_xbet_authorized_feed import normalize_feed, normalize_odds, _feed_url
+from one_xbet_authorized_feed import normalize_feed, normalize_odds, normalize_legacy_row, _feed_url, _legacy_feed_url
 
 
 class AuthorizedOneXBetFeedTests(unittest.TestCase):
@@ -78,10 +78,45 @@ class AuthorizedOneXBetFeedTests(unittest.TestCase):
         self.assertTrue(all(item["marketId"] for item in odds))
         self.assertTrue(all(item["selectionId"] for item in odds))
 
-    def test_feed_limit_is_capped_at_twenty(self):
+    def test_feed_limit_is_capped_at_fifty(self):
         url = _feed_url("https://1xbet.bj/service-api/main-live-feed/v3/games1x2?count=500&lng=fr")
         self.assertIn("count=50", url)
         self.assertIn("lng=fr", url)
+
+
+    def test_legacy_weekly_feed_url_uses_public_sport_schedule_parameters(self):
+        url = _legacy_feed_url(1)
+        self.assertIn("sports=1", url)
+        self.assertIn("count=100", url)
+        self.assertIn("tf=1500000", url)
+        self.assertIn("country=25", url)
+        self.assertIn("partner=242", url)
+
+    def test_normalizes_legacy_weekly_event_and_1x2_odds(self):
+        row = {
+            "I": 987654321,
+            "S": 1893456000,
+            "O1": "Arsenal",
+            "O2": "Manchester United",
+            "LE": "England. Premier League",
+            "LI": 88637,
+            "E": [
+                {"G": 1, "T": 1, "C": 2.15},
+                {"G": 1, "T": 2, "C": 3.2},
+                {"G": 1, "T": 3, "C": 3.7},
+            ],
+        }
+        event, odds = normalize_legacy_row(
+            row, "Football", "2026-12-20T17:00:00Z", {}, {}
+        )
+        self.assertIsNotNone(event)
+        self.assertEqual(event["sport"], "football")
+        self.assertEqual(event["status"], "scheduled")
+        self.assertEqual(event["sourceIds"]["1xbetLegacy"], "987654321")
+        self.assertEqual(len(odds), 3)
+        self.assertEqual({item["market"] for item in odds}, {"Résultat du match"})
+        self.assertEqual({item["selection"] for item in odds},
+                         {"Arsenal", "Match nul", "Manchester United"})
 
     def test_multiple_sports(self):
         payload = []

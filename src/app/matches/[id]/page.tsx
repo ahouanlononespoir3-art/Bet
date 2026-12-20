@@ -26,7 +26,11 @@ export default async function Match({params}:{params:Promise<{id:string}>}) {
   if(!e) notFound();
   const p=data.forecasts.find(x=>x.eventId===id)??analyze(e,data.events);
   const externalTips=(data.externalTips??[]).filter(t=>t.eventId===id);
-  const bookmakerOdds=(data.bookmakerOdds??[]).filter(odd=>odd.eventId===id).sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt));
+  const bookmakerOdds=Array.from(new Map(
+    (data.bookmakerOdds??[]).filter(odd=>odd.eventId===id)
+      .sort((a,b)=>Date.parse(a.updatedAt)-Date.parse(b.updatedAt))
+      .map(odd=>[`${odd.marketId}|${odd.selectionId}|${odd.line??""}`,odd])
+  ).values()).sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt));
   const rankedPicks=[...p.picks].sort((a,b)=>b.probability-a.probability);
   const best=rankedPicks[0]??p.picks[0];
   const topPicks=rankedPicks.slice(0,4);
