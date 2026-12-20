@@ -28,19 +28,73 @@ def fetch_text(url, accept):
         "User-Agent":"MoneySports/2.0 (+https://money-sportpredict.vercel.app; public fixture metadata only)",
         "Accept":accept})
     with urllib.request.urlopen(req,timeout=15) as res: return res.read().decode("utf-8","replace")
+# API-Sports quota is shared by products using the same account key.
+# Persist successful responses for the UTC day and cap real calls below the 100/day plan.
+API_SPORTS_CACHE_FILE=os.getenv("API_SPORTS_CACHE_FILE","data/api-sports-cache.json")
+API_SPORTS_DAILY_BUDGET=max(1,min(95,int(os.getenv("API_SPORTS_DAILY_BUDGET","90"))))
+try:
+    with open(API_SPORTS_CACHE_FILE,encoding="utf-8") as cache_file:
+        API_SPORTS_CACHE=json.load(cache_file)
+    if API_SPORTS_CACHE.get("date")!=NOW.date().isoformat():
+        API_SPORTS_CACHE={"date":NOW.date().isoformat(),"requests_by_api":{},"responses":{}}
+except (OSError,ValueError,AttributeError):
+    API_SPORTS_CACHE={"date":NOW.date().isoformat(),"requests_by_api":{},"responses":{}}
+API_SPORTS_CACHE.setdefault("responses",{})
+API_SPORTS_CACHE.setdefault("requests_by_api",{})
+class DailyQuotaBudgetExceeded(RuntimeError):
+    pass
 def fetch_api_sports(url, key):
+    cached=API_SPORTS_CACHE["responses"].get(url)
+    if cached is not None:
+        return cached
+    api_host=urllib.parse.urlparse(url).netloc.lower()
+    used=API_SPORTS_CACHE["requests_by_api"].get(api_host,0)
+    if used>=API_SPORTS_DAILY_BUDGET:
+        raise DailyQuotaBudgetExceeded(f"Budget quotidien atteint pour {api_host}; appels bloqués.")
+    API_SPORTS_CACHE["requests_by_api"][api_host]=used+1
     req=urllib.request.Request(url,headers={"x-apisports-key":key})
     opener=urllib.request.build_opener()
     opener.addheaders=[]
-    with opener.open(req,timeout=15) as res: return json.load(res)
+    with opener.open(req,timeout=15) as res:
+        payload=json.load(res)
+    if isinstance(payload,dict):
+        # Cache provider errors too: retrying the same failing endpoint wastes a daily call.
+        API_SPORTS_CACHE["responses"][url]=payload
+    return payload
 def api_error_label(payload):
+    """Expose provider diagnostics without ever logging request headers or API keys."""
     errors=payload.get("errors") if isinstance(payload,dict) else None
-    if isinstance(errors,dict): keys=list(errors)
-    elif isinstance(errors,list): keys=[str(item) for item in errors if isinstance(item,str)]
-    else: keys=[]
-    return "Erreur fournisseur ("+", ".join(keys[:4])+")." if keys else "Réponse API invalide."
+    details=[]
+    if isinstance(errors,dict):
+        for key,value in errors.items():
+            if value in (None,"",[],{}): details.append(str(key))
+            elif isinstance(value,(str,int,float,bool)): details.append(f"{key}: {value}")
+            else: details.append(f"{key}: {json.dumps(value,ensure_ascii=False)}")
+    elif isinstance(errors,list):
+        details=[str(item) for item in errors if item not in (None,"")]
+    if not details and isinstance(payload,dict):
+        message=payload.get("message") or payload.get("error")
+        if message: details.append(str(message))
+    # Provider messages can contain arbitrary text; bound length and redact credential-like values.
+    safe=[]
+    for item in details[:4]:
+        item=re.sub(r"(?i)(api[-_ ]?key|authorization|token)(\\s*[:=]\\s*)[^\\s,;]+",r"\\1\\2[masqué]",str(item))
+        safe.append(item[:240])
+    return "Erreur fournisseur ("+" ; ".join(safe)+")." if safe else "Réponse API invalide."
+
 def safe_request_error(exc):
-    if isinstance(exc,urllib.error.HTTPError): return f"HTTP {exc.code}."
+    if isinstance(exc,urllib.error.HTTPError):
+        detail=""
+        try:
+            raw=exc.read(8192).decode("utf-8","replace")
+            payload=json.loads(raw) if raw else None
+            if isinstance(payload,dict) and payload.get("errors"):
+                detail=" "+api_error_label(payload)
+            elif isinstance(payload,dict) and (payload.get("message") or payload.get("error")):
+                detail=" "+str(payload.get("message") or payload.get("error"))[:240]
+        except (ValueError,TypeError,UnicodeError):
+            pass
+        return f"HTTP {exc.code}.{detail}"
     if isinstance(exc,urllib.error.URLError): return f"Connexion impossible ({type(exc.reason).__name__})."
     return f"Erreur de traitement ({type(exc).__name__})."
 def add(sport,league,league_name,home,away,start,known,status,score,source, existing_only=False):
@@ -347,6 +401,19 @@ else:
         ("api-sports-rugby","API-Rugby","https://api-sports.io/sports/rugby"),
         ("api-sports-nfl","API-NFL","https://api-sports.io/sports/nfl")]:
         report(source_id,source_name,source_url,0,"disabled","Clé API-Sports facultative non configurée.")
+
+# Persist the per-day cache so scheduled GitHub Actions runs share one quota ledger.
+try:
+    os.makedirs(os.path.dirname(API_SPORTS_CACHE_FILE) or ".",exist_ok=True)
+    with open(API_SPORTS_CACHE_FILE,"w",encoding="utf-8") as cache_file:
+        json.dump(API_SPORTS_CACHE,cache_file,separators=(",",":"),ensure_ascii=False)
+except OSError:
+    pass
+quota_summary="; ".join(f"{host}: {used}/{API_SPORTS_DAILY_BUDGET}" for host,used in sorted(API_SPORTS_CACHE["requests_by_api"].items())) or "aucun appel"
+quota_limited=any(used>=API_SPORTS_DAILY_BUDGET for used in API_SPORTS_CACHE["requests_by_api"].values())
+report("api-sports-budget","API-Sports — compteur de quota","https://www.api-sports.io/",0,
+       "limited" if quota_limited else "ok",
+       f"Compteur indépendant par API et par hôte (jour UTC): {quota_summary}. Cache quotidien actif.")
 
 token=os.getenv("FOOTBALL_DATA_TOKEN","")
 if token:
