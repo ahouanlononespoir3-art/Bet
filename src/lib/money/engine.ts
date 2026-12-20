@@ -78,6 +78,15 @@ export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] 
     d=(1-share)*d+share*shareOf("draw");
     a=(1-share)*a+share*shareOf("away");
   }
+  // Conservative evidence shrinkage: small samples must not produce impressive-looking probabilities.
+  // This is a regularization step, not a claim that probabilities are calibrated.
+  const evidence = sample / (sample + 8);
+  const outcomeBaseline = sports[event.sport].draw ? 1/3 : .5;
+  h = outcomeBaseline + (h - outcomeBaseline) * evidence;
+  d = sports[event.sport].draw ? outcomeBaseline + (d - outcomeBaseline) * evidence : 0;
+  a = sports[event.sport].draw ? 1 - h - d : 1 - h;
+  over = .5 + (over - .5) * evidence;
+  btts = .5 + (btts - .5) * evidence;
   const result = [
     {selection:"home", label:event.home, probability:h},
     ...(sports[event.sport].draw ? [{selection:"draw",label:"Match nul",probability:d}] : []),
@@ -107,12 +116,19 @@ export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] 
   const valid=[...modelVotes,...external].filter(v=>v.weight>0 && ["home","draw","away"].includes(v.selection));
   const weight=valid.reduce((s,v)=>s+v.weight,0);
   const agreement=weight ? valid.filter(v=>v.selection===picks[0].selection).reduce((s,v)=>s+v.weight,0)/weight : null;
-  const baseline=sports[event.sport].draw?1/3:.5;
+  const baseline=outcomeBaseline;
   const edge=Math.max(0,picks[0].probability-baseline);
-  const confidence=Math.round(clamp(20+Math.min(sample,12)*2.4+(agreement===null?0:Math.max(0,agreement-.5)*12)+edge*60,15,sample<5?55:85));
+  const confidence=Math.round(clamp(15+Math.min(sample,12)*3+(agreement===null?0:Math.max(0,agreement-.5)*10)+edge*25,15,sample<5?35:sample<8?55:80));
+  const warnings:string[]=[];
+  if(sample<5) warnings.push("Historique trop limité : les probabilités sont fortement rapprochées d'une estimation neutre.");
+  else if(sample<8) warnings.push("Échantillon encore réduit : interpréter les probabilités avec prudence.");
+  warnings.push("Les absences, blessures, compositions, météo et cotes ne sont pas intégrées faute de flux vérifiés.");
+  if(!external.length) warnings.push("Aucun pronostic externe indépendant vérifié n'a été reçu pour cette rencontre.");
   return {eventId:event.id,generatedAt:now.toISOString(),picks,outcomes:result,confidence,sample,agreement,votes:valid,
-    explanation:sample<5 ? "Estimation de secours fondée sur peu de résultats et les moyennes de la compétition." :
-    "Estimation issue des résultats récents, ajustée par les forces relatives et le classement Elo."};
+    dataQuality:sample>=10?"good":sample>=5?"medium":"low",
+    warnings,
+    explanation:sample<5 ? "Estimation prudente : moins de cinq matchs récents par équipe dans cette compétition. Le modèle réduit volontairement les écarts de probabilité." :
+    "Estimation issue des résultats antérieurs au coup d'envoi, de la forme récente, d'un classement Elo et, si disponibles, de pronostics externes. Probabilités non garanties et non encore calibrées sur un échantillon indépendant."};
 }
 export function settle(event: MoneyEvent, pick: Pick): "win" | "loss" | "pending" | "void" {
   if(event.status==="postponed") return "void";

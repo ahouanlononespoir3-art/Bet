@@ -19,6 +19,12 @@ assert.equal(prediction.eventId,event.id);
 assert.equal(prediction.picks.length,4,"Football should always have the main pick and three complementary markets.");
 assert.equal(prediction.picks[0].market,"result");
 assert(prediction.confidence>=0&&prediction.confidence<=100);
+assert(["low","medium","good"].includes(prediction.dataQuality??""));
+assert(Array.isArray(prediction.warnings));
+assert(Math.abs(prediction.outcomes!.reduce((sum,x)=>sum+x.probability,0)-1)<1e-8,"1X2 probabilities must sum to 100%.");
+const noHistory=analyze({...event,id:"no-history",home:"Unknown A",away:"Unknown B"},[],[],now);
+assert(noHistory.confidence<=35,"Low-data predictions must have capped confidence.");
+assert(noHistory.picks[0].probability<=0.6,"Low-data outcome probabilities must be shrunk toward neutral.");
 for(const pick of prediction.picks) assert(pick.probability>=0&&pick.probability<=1);
 const later=football("later","A","B","2030-01-01",[0,99]);
 assert.deepEqual(analyze(event,[...history,event],[],now).picks,analyze(event,[...history,event,later],[],now).picks,"Future results must not influence earlier forecasts.");
@@ -44,8 +50,9 @@ assert.equal(rugbyp.picks.length,3,"Rugby should have winner, total-points, and 
 assert.equal(rugbyp.picks[0].market,"result");
 assert(rugbyp.picks.every(x=>x.probability>=0&&x.probability<=1));
 assert.equal(settle({...rugby,status:"finished",score:[24,24]},rugbyp.picks[0]),rugbyp.picks[0].selection==="draw"?"win":"loss");
-const drawHistory=Array.from({length:24},(_,i)=>({...rugby,id:`rugby-draw-${i}`,home:`Club ${i}`,away:`Visiteur ${i}`,startsAt:`2023-${String(Math.floor(i/20)+1).padStart(2,"0")}-${String(i%20+1).padStart(2,"0")}T15:00:00Z`,status:"finished" as const,score:[20,20] as [number,number]}));
-const drawForecast=analyze(rugby,[...drawHistory,rugby],[],now);
+const drawEvent={...rugby,home:"Club",away:"Visiteur"};
+const drawHistory=Array.from({length:24},(_,i)=>({...drawEvent,id:`rugby-draw-${i}`,home:i%2?"Visiteur":"Club",away:i%2?"Club":"Visiteur",startsAt:`2023-${String(Math.floor(i/20)+1).padStart(2,"0")}-${String(i%20+1).padStart(2,"0")}T15:00:00Z`,status:"finished" as const,score:[20,20] as [number,number]}));
+const drawForecast=analyze(drawEvent,[...drawHistory,drawEvent],[],now);
 assert.equal(drawForecast.picks[0].selection,"draw","Rugby history with frequent draws should retain a draw prediction.");
 const items=[event,{...event,id:"second",home:"C",away:"D"},{...event,id:"third",home:"E",away:"F"}].map((e,i)=>({
   event:e,prediction:{...prediction,eventId:e.id,picks:[{...prediction.picks[0],probability:.8-i*.1}]} as Prediction

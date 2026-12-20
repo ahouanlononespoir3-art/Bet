@@ -26,8 +26,9 @@ export default async function Match({params}:{params:Promise<{id:string}>}) {
   if(!e) notFound();
   const p=data.forecasts.find(x=>x.eventId===id)??analyze(e,data.events);
   const externalTips=(data.externalTips??[]).filter(t=>t.eventId===id);
-  const best=p.picks[0];
-  const topPicks=p.picks.slice(0,4);
+  const rankedPicks=[...p.picks].sort((a,b)=>b.probability-a.probability);
+  const best=rankedPicks[0]??p.picks[0];
+  const topPicks=rankedPicks.slice(0,4);
   const outcomes=p.outcomes?.length ? p.outcomes : p.picks.filter(x=>x.market==="result").map(x=>({selection:x.selection,label:x.label,probability:x.probability}));
   const past=data.events.filter(x=>x.sport===e.sport&&x.competition===e.competition&&x.status==="finished"&&x.score&&Date.parse(x.startsAt)<Date.parse(e.startsAt)&&(x.home===e.home||x.away===e.home||x.home===e.away||x.away===e.away)).sort((a,b)=>Date.parse(b.startsAt)-Date.parse(a.startsAt)).slice(0,8);
   const finished=e.status==="finished"&&e.score;
@@ -85,6 +86,7 @@ export default async function Match({params}:{params:Promise<{id:string}>}) {
             </div>})}
           </div>
           <div className="prediction-model-footer"><Confidence prediction={p}/><p>{p.explanation}</p></div>
+          {p.warnings?.length?<section className="notice"><strong>Qualité des données : {p.dataQuality==="good"?"bonne":p.dataQuality==="medium"?"moyenne":"limitée"}</strong><ul>{p.warnings.map((warning,i)=><li key={i}>{warning}</li>)}</ul></section>:null}
         </section>
         <section className="panel"><h2>Forme récente</h2>{past.length?past.map(x=><div className="market-row" key={x.id}><span>{x.home} — {x.away}</span><b>{x.score?.join(" – ")}</b></div>):<p className="muted">Historique insuffisant pour ces équipes.</p>}</section>
       </div>
