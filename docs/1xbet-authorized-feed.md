@@ -1,60 +1,26 @@
-# Connecteur 1xBet — flux de données autorisé
+# Connecteur 1xBet — rencontres et cotes publiques
 
-MONEY ne récupère pas les données en automatisant le site public 1xbet.bj. Le connecteur consomme uniquement un flux JSON documenté et autorisé par 1xBet ou par son fournisseur licencié. Il ne contourne ni authentification, ni anti-bot, ni limitation technique.
+MONEY lit les flux sportifs publics prématch et direct de 1xBet Bénin, sans connexion à un compte, sans cookie de session et sans contournement de contrôle d'accès. Les URLs par défaut sont définies dans `scripts/one_xbet_authorized_feed.py`.
 
-## Configuration
+## Flux utilisés
 
-Dans GitHub → Settings → Secrets and variables → Actions → New repository secret, ajouter :
+- Prématch : `/service-api/main-line-feed/v3/games1x2`
+- Direct : `/service-api/main-live-feed/v3/games1x2`
+- Limite de demande : 20 événements par flux. Le paramètre est volontairement plafonné à 20 pour éviter les réponses HTTP 400 observées avec des valeurs supérieures.
+- Variables facultatives : `ONE_XBET_FEED_URL`, `ONE_XBET_PREMATCH_FEED_URL`, `ONE_XBET_FEED_COUNT`.
 
-- `MONEY_1XBET_FEED_URL` : URL HTTPS du flux JSON autorisé.
-- `MONEY_1XBET_FEED_TOKEN` : jeton d'accès si le fournisseur en exige un.
+## Données importées
 
-Le workflow Actualisation sportive transmet ces secrets au collecteur. Ne pas placer de jeton dans le dépôt, dans une URL publique, dans un fichier JSON versionné ou dans les journaux. La collecte est désactivée si l'URL n'est pas configurée.
+Les rencontres sont normalisées par sport, compétition, équipes, date/heure UTC, état et score. Les statistiques en direct ne sont conservées que pour les champs explicitement autorisés.
 
-## Format JSON reconnu
+Les cotes sont extraites uniquement lorsqu'une sélection nommée contient un prix décimal identifiable dans `eventGroups` ou `centralBlockEventGroups`. Elles sont associées à l'identifiant MONEY de la rencontre, puis conservées dans `data/snapshot.json` pour l'affichage de la fiche match. Les prix non identifiables sont ignorés : aucune cote n'est inventée.
 
-Le flux doit exposer une liste d'événements à la racine ou sous `events`, `fixtures`, `matches`, `items`, `data`, `response` ou `result`.
+## Limites
 
-Exemple indicatif (adapter au schéma réellement fourni par 1xBet) :
+- La limite de 20 événements ne garantit pas une couverture d'une semaine complète. La période disponible dépend de ce que 1xBet retourne dans le flux public.
+- Le format des groupes de marchés peut varier selon le sport et évoluer côté fournisseur. Un flux qui ne contient pas de sélection nommée exploitable peut fournir des rencontres sans cotes reconnues.
+- Les cotes sont des prix observés par le bookmaker, pas des probabilités garanties ni des conseils de mise.
+- Les données brutes et les éventuels en-têtes ne sont jamais enregistrés dans le dépôt.
+- Aucun pari n'est placé depuis MONEY.
 
-```json
-{
-  "events": [
-    {
-      "id": "event-123",
-      "sport": "football",
-      "competition": { "id": "league-1", "name": "Premier League" },
-      "homeTeam": { "id": "team-1", "name": "Arsenal" },
-      "awayTeam": { "id": "team-2", "name": "Chelsea" },
-      "startTime": "2027-01-10T16:30:00Z",
-      "status": "scheduled",
-      "markets": [
-        {
-          "id": "market-1",
-          "name": "1X2",
-          "selections": [
-            { "id": "home", "name": "Arsenal", "odds": 2.10, "status": "active" },
-            { "id": "draw", "name": "Draw", "odds": 3.40, "status": "active" },
-            { "id": "away", "name": "Chelsea", "odds": 3.60, "status": "active" }
-          ]
-        }
-      ]
-    }
-  ]
-}
-```
-
-Le connecteur comprend les alias usuels de sport, les dates ISO ou timestamps Unix, les identifiants d'événement/compétition/marché/sélection, les lignes de handicap/total, les cotes décimales, le statut et l'horodatage de mise à jour. Les événements correspondants sont rapprochés des rencontres MONEY par sport, équipes et heure (tolérance de 12 heures). Les rencontres nouvelles d'un sport pris en charge peuvent être ajoutées au calendrier.
-
-## Stockage et limites
-
-- Les cotes normalisées sont conservées dans `data/snapshot.json` avec l'identifiant de l'événement, le marché, la sélection, la ligne, la cote et l'heure de mise à jour.
-- L'historique des cotes est conservé jusqu'à 365 jours, dans une limite de 250 000 lignes pour garder le dépôt exploitable.
-- Jusqu'à 20 000 événements et 100 000 cotes sont traités par exécution ; taille maximale du flux : 20 Mo.
-- Les données brutes complètes du flux et les en-têtes d'authentification ne sont pas enregistrés dans le dépôt.
-- La fiche de match affiche jusqu'aux 100 dernières cotes 1xBet du match.
-- Les cotes sont des prix observés, pas des probabilités garanties ni des conseils de mise.
-
-## Activation réelle
-
-Le code est prêt à recevoir le flux, mais il ne peut pas inventer l'URL, le format exact ni le jeton. Après réception de la documentation technique / URL officielle autorisée, configurer les deux secrets, puis lancer manuellement le workflow Actualisation sportive et vérifier que la source `1xbet-authorized` passe à `ok` avec des cotes non nulles.
+Le workflow « Actualisation sportive » actualise les données périodiquement. Après une collecte, vérifier l'état des deux fournisseurs 1xBet et le nombre de cotes historisées dans l'instantané.

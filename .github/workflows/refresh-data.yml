@@ -43,8 +43,7 @@ jobs:
           FOOTBALL_IMPORT_LEAGUES: ${{ vars.FOOTBALL_IMPORT_LEAGUES }}
           MONEY_TIPS_JSON_URLS: ${{ vars.MONEY_TIPS_JSON_URLS }}
           MONEY_TIP_SOURCE_WEIGHTS: ${{ vars.MONEY_TIP_SOURCE_WEIGHTS }}
-          MONEY_1XBET_FEED_URL: ${{ secrets.MONEY_1XBET_FEED_URL }}
-          MONEY_1XBET_FEED_TOKEN: ${{ secrets.MONEY_1XBET_FEED_TOKEN }}
+          ONE_XBET_FEED_COUNT: "20"
       - name: Enregistrer le nouvel instantané
         run: |
           git config user.name "github-actions[bot]"

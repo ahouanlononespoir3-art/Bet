@@ -1,7 +1,8 @@
-"""Authorized 1xBet fixture feed importer. Explicitly excludes all odds/markets."""
+"""Authorized 1xBet sports feed importer for fixtures and normalized decimal odds."""
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import os
 import re
@@ -16,7 +17,7 @@ DEFAULT_FEED_URL = (
 LIVE_FEED_URL = os.getenv("ONE_XBET_FEED_URL", DEFAULT_FEED_URL)
 PREMATCH_DEFAULT_URL = DEFAULT_FEED_URL.replace("/main-live-feed/", "/main-line-feed/").replace("count=20", "count=500")
 PREMATCH_FEED_URL = os.getenv("ONE_XBET_PREMATCH_FEED_URL", PREMATCH_DEFAULT_URL)
-FEED_MAX_EVENTS = max(20, min(500, int(os.getenv("ONE_XBET_FEED_COUNT", "500"))))
+FEED_MAX_EVENTS = max(1, min(20, int(os.getenv("ONE_XBET_FEED_COUNT", "20"))))
 USER_AGENT = "MONEY-authorized-fixture-feed/1.0 (+https://money-sportpredict.vercel.app)"
 MAX_BYTES = 8 * 1024 * 1024
 SPORTS = {
@@ -181,7 +182,7 @@ def normalize_feed(payload: Any, now: dt.datetime | None = None) -> list[dict]:
 
 
 def _feed_url(url: str) -> str:
-    """Raise the requested feed limit without changing other provider parameters."""
+    """Keep the provider's supported event limit without changing other parameters."""
     from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
     parts = urlsplit(url)
     query = dict(parse_qsl(parts.query, keep_blank_values=True))
@@ -189,10 +190,91 @@ def _feed_url(url: str) -> str:
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
 
 
-def _fetch_one_feed(feed_name: str, url: str, stamp: str) -> tuple[list[dict], dict]:
+
+def _market_label(value: Any) -> str:
+    if isinstance(value, dict):
+        for key in ("name", "nameEng", "title", "label", "default"):
+            if value.get(key):
+                return _clean(value[key])[:120]
+    return _clean(value)[:120]
+
+
+def _decimal_price(selection: dict) -> float | None:
+    for key in ("odds", "price", "coefficient", "decimalOdds", "odd", "value"):
+        raw = selection.get(key)
+        if isinstance(raw, dict):
+            raw = raw.get("decimal") or raw.get("value") or raw.get("price")
+        try:
+            price = float(str(raw).replace(",", "."))
+        except (TypeError, ValueError):
+            continue
+        if 1.01 <= price <= 1000:
+            return price
+    return None
+
+
+def normalize_odds(event: dict, stamp: str) -> list[dict]:
+    """Extract only clearly labelled decimal prices from event odds groups."""
+    groups = []
+    for key in ("eventGroups", "centralBlockEventGroups"):
+        value = event.get(key)
+        if isinstance(value, list):
+            groups.extend(value)
+    event_id = _clean(event.get("id"))
+    if not event_id:
+        return []
+    output: dict[str, dict] = {}
+    def walk(node: Any, market: str, line: Any = None, depth: int = 0):
+        if depth > 8:
+            return
+        if isinstance(node, list):
+            for child in node[:500]:
+                walk(child, market, line, depth + 1)
+            return
+        if not isinstance(node, dict):
+            return
+        next_market = market
+        for key in ("marketName", "market", "nameEng", "name", "title", "caption"):
+            candidate = node.get(key)
+            if isinstance(candidate, str) and candidate.strip() and not any(
+                k in node for k in ("odds", "price", "coefficient", "decimalOdds", "odd", "value")
+            ):
+                next_market = candidate.strip()[:120]
+                break
+        next_line = node.get("line", node.get("handicap", node.get("total", line)))
+        price = _decimal_price(node)
+        selection = ""
+        for key in ("selection", "outcome", "label", "shortName", "name", "nameEng", "title"):
+            candidate = node.get(key)
+            if isinstance(candidate, str) and candidate.strip():
+                selection = candidate.strip()[:120]
+                break
+        if price is not None and selection and market:
+            updated = _utc_timestamp(node.get("updatedAt")) or stamp
+            ident = hashlib.sha256(f"{event_id}|{market}|{selection}|{next_line}|{price}".encode()).hexdigest()[:24]
+            output[ident] = {
+                "id": ident, "eventId": event_id, "sourceEventId": event_id,
+                "marketId": _clean(node.get("marketId") or node.get("typeId") or ""),
+                "market": market[:120], "selectionId": _clean(node.get("selectionId") or node.get("id") or ""), "selection": selection,
+                "line": _clean(next_line) if next_line is not None else None,
+                "odds": price, "status": _clean(node.get("status") or "active")[:40],
+                "updatedAt": updated, "source": "1xbet",
+            }
+        for child in node.values():
+            if isinstance(child, (dict, list)):
+                walk(child, next_market, next_line, depth + 1)
+    for group in groups:
+        if isinstance(group, dict):
+            label = _market_label(group.get("marketName") or group.get("name") or group.get("title") or group.get("market"))
+            if label:
+                walk(group, label, group.get("line"))
+    return list(output.values())[:5000]
+
+
+def _fetch_one_feed(feed_name: str, url: str, stamp: str) -> tuple[list[dict], list[dict], dict]:
     provider = {
         "id": f"1xbet-{feed_name}-feed",
-        "name": f"1xBet — {'prématch' if feed_name == 'prematch' else 'direct'} (sans cotes)",
+        "name": f"1xBet — {'prématch' if feed_name == 'prematch' else 'direct'}",
         "url": "https://1xbet.bj/fr",
         "count": 0,
         "state": "disabled",
@@ -211,28 +293,34 @@ def _fetch_one_feed(feed_name: str, url: str, stamp: str) -> tuple[list[dict], d
         if len(raw) > MAX_BYTES:
             raise RuntimeError("Réponse supérieure à la limite de 8 Mo.")
         payload = json.loads(raw.decode("utf-8", "replace"))
+        rows = payload if isinstance(payload, list) else payload.get("games", []) if isinstance(payload, dict) else []
+        if not isinstance(rows, list):
+            rows = []
         events = normalize_feed(payload)
+        odds = [odd for row in rows[:500] if isinstance(row, dict) for odd in normalize_odds(row, stamp)]
         provider.update({
             "count": len(events),
             "state": "ok" if events else "limited",
             "detail": (
-                f"Flux {feed_name} lu; {len(events)} rencontres normalisées "
-                f"(limite demandée: {FEED_MAX_EVENTS}). Cotes et marchés ignorés et non enregistrés."
+                f"Flux {feed_name} lu; {len(events)} rencontres normalisées et "
+                f"{len(odds)} cotes reconnues "
+                f"(limite demandée: {FEED_MAX_EVENTS})."
             ),
         })
-        return events, provider
+        provider["oddsCount"] = len(odds)
+        return events, odds, provider
     except urllib.error.HTTPError as exc:
         state = "limited" if exc.code in (403, 429, 503) else "error"
         provider.update({"state": state, "detail": f"Flux {feed_name} indisponible (HTTP {exc.code}); aucune tentative de contournement."})
     except Exception as exc:
         provider.update({"state": "error", "detail": f"Flux {feed_name} non importé ({type(exc).__name__}); aucune donnée brute journalisée."})
-    return [], provider
+    return [], [], provider
 
 
-def fetch_authorized_events(stamp: str) -> tuple[list[dict], list[dict]]:
-    """Read both authorized fixture feeds, retaining only allowlisted match metadata."""
-    prematch, prematch_provider = _fetch_one_feed("prematch", PREMATCH_FEED_URL, stamp)
-    live, live_provider = _fetch_one_feed("live", LIVE_FEED_URL, stamp)
+def fetch_authorized_events(stamp: str) -> tuple[list[dict], list[dict], list[dict]]:
+    """Read both public sports feeds and retain normalized fixture and odds fields only."""
+    prematch, prematch_odds, prematch_provider = _fetch_one_feed("prematch", PREMATCH_FEED_URL, stamp)
+    live, live_odds, live_provider = _fetch_one_feed("live", LIVE_FEED_URL, stamp)
 
     # Merge duplicate events from both feeds. Live status, score and statistics take precedence.
     merged: dict[tuple[str, str, str, str], dict] = {}
@@ -249,4 +337,5 @@ def fetch_authorized_events(stamp: str) -> tuple[list[dict], list[dict]]:
         elif previous:
             sources = set(previous.get("sources", [])) | set(event.get("sources", []))
             previous["sources"] = sorted(sources)
-    return list(merged.values()), [prematch_provider, live_provider]
+    odds = {row["id"]: row for row in prematch_odds + live_odds}
+    return list(merged.values()), [prematch_provider, live_provider], list(odds.values())

@@ -490,8 +490,9 @@ except Exception as exc:
     report("parifoot","PariFoot — rencontres publiques",parifoot_home,0,"error",
            f"Page publique temporairement indisponible ({safe_request_error(exc)}).")
 
-# 1xBet: flux explicitement autorisé; normalisation par liste blanche, sans cotes ni marchés.
-xbet_events, xbet_providers = fetch_authorized_events(STAMP)
+# 1xBet: flux sportifs publics; normalisation stricte des rencontres et des cotes identifiables.
+xbet_events, xbet_providers, xbet_odds = fetch_authorized_events(STAMP)
+bookmaker_odds = []
 for row in xbet_events:
     add(row["sport"], row["competition"], row["competitionName"], row["home"], row["away"],
         row["startsAt"], row["timeKnown"], row["status"], row.get("score"), "1xbet-authorized-feed")
@@ -505,8 +506,13 @@ for row in xbet_events:
                       "livePeriod", "liveClock", "stage", "venue"):
             if field in row:
                 target[field] = row[field]
+        for odd in xbet_odds:
+            if odd.get("sourceEventId") == row.get("sourceIds", {}).get("1xbet"):
+                bookmaker_odds.append({**odd, "eventId": event_key, "sport": row["sport"],
+                    "competition": row["competitionName"], "home": row["home"], "away": row["away"],
+                    "startsAt": row["startsAt"], "bookmaker": "1xBet", "reversedTeams": False})
 providers.extend(xbet_providers)
 
 external_tips, external_providers = load_external_tips(list(events.values()), STAMP)
 providers.extend(external_providers)
-print(json.dumps({"updatedAt":STAMP,"events":list(events.values()),"forecasts":[],"externalTips":external_tips,"providers":providers},ensure_ascii=False))
+print(json.dumps({"updatedAt":STAMP,"events":list(events.values()),"forecasts":[],"externalTips":external_tips,"providers":providers,"bookmakerOdds":bookmaker_odds},ensure_ascii=False))
