@@ -26,6 +26,7 @@ export default async function Match({params}:{params:Promise<{id:string}>}) {
   if(!e) notFound();
   const p=data.forecasts.find(x=>x.eventId===id)??analyze(e,data.events);
   const externalTips=(data.externalTips??[]).filter(t=>t.eventId===id);
+  const bookmakerOdds=(data.bookmakerOdds??[]).filter(odd=>odd.eventId===id).sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt));
   const rankedPicks=[...p.picks].sort((a,b)=>b.probability-a.probability);
   const best=rankedPicks[0]??p.picks[0];
   const topPicks=rankedPicks.slice(0,4);
@@ -94,6 +95,10 @@ export default async function Match({params}:{params:Promise<{id:string}>}) {
         <section className="panel"><h2>Comparateur des sources</h2><p className="muted">Avis des modèles MONEY et des pronostiqueurs externes.</p>
           {p.votes.length?p.votes.map(v=><div key={v.source} className="market-row"><span>{v.source}</span><b>{{home:e.home,draw:"Nul",away:e.away}[v.selection]??v.selection}</b></div>):<p className="muted">Aucun avis externe reçu.</p>}
           <p className="muted">Accord avec le choix principal · {p.agreement===null?"indisponible":percent(p.agreement)}</p>
+        </section>
+        <section className="panel"><h2>Cotes 1xBet</h2>
+          <p className="muted">Cotes décimales issues du flux autorisé, avec leur dernière heure de mise à jour.</p>
+          {bookmakerOdds.length?bookmakerOdds.slice(0,100).map(odd=><div className="market-row" key={odd.id}><span><small>{odd.market}{odd.line? " · "+odd.line:""}</small><strong>{odd.selection}</strong><small>{new Date(odd.updatedAt).toLocaleString("fr-FR")} · {odd.status}</small></span><b>{odd.odds.toFixed(2)}</b></div>):<p className="muted">Aucune cote 1xBet disponible pour ce match. Le flux doit être autorisé et configuré.</p>}
         </section>
         <section className="panel"><h2>Pronostics externes</h2>
           {externalTips.length?externalTips.map((tip,i)=><div className="market-row" key={i}><span><small>{tip.market.toUpperCase()} · {tip.source}</small><strong>{tip.label||tip.selection}</strong><small>{tip.publishedAt?"Publié le "+new Date(tip.publishedAt).toLocaleString("fr-FR"):"Date de publication non communiquée"}</small>{tip.url?<a className="text-link" href={tip.url} target="_blank" rel="noreferrer">Voir la source ↗</a>:null}</span><b>{tip.probability===null?"—":percent(tip.probability)}</b></div>):<p className="muted">Aucun pronostic externe vérifié pour cette rencontre. Les flux configurés apparaîtront ici après la prochaine collecte.</p>}

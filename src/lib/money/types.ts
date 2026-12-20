@@ -14,7 +14,19 @@ export type Prediction = {
 };
 export type ExternalTip = { eventId: string; source: string; market: string; selection: string; label: string; probability: number | null; publishedAt: string; url: string; weight: number };
 export type Provider = { id: string; name: string; url: string; state: "ok" | "limited" | "error" | "disabled"; count: number; checkedAt: string; detail: string };
-export type Snapshot = { updatedAt: string; events: MoneyEvent[]; forecasts: Prediction[]; providers: Provider[]; externalTips?: ExternalTip[] };
+export type BookmakerOdd = {
+  id: string; eventId: string; sourceEventId: string; sport: string; competition: string;
+  home: string; away: string; startsAt: string; marketId: string; market: string;
+  selectionId: string; selection: string; line: string | null; odds: number;
+  status: string; updatedAt: string; bookmaker: string; reversedTeams: boolean;
+};
+export type BookmakerFeedMetadata = {
+  provider: string; capturedAt: string; feedConfigured: boolean; eventCount: number; oddsCount: number;
+};
+export type Snapshot = {
+  updatedAt: string; events: MoneyEvent[]; forecasts: Prediction[]; providers: Provider[];
+  externalTips?: ExternalTip[]; bookmakerOdds?: BookmakerOdd[]; bookmakerFeed?: BookmakerFeedMetadata;
+};
 export const sports: Record<Sport, {name: string; icon: string; draw: boolean}> = {
   football: {name:"Football",icon:"⚽",draw:true},
   basketball: {name:"Basketball",icon:"🏀",draw:false},

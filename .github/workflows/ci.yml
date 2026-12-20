@@ -31,3 +31,4 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install -r backend/requirements.txt pytest
       - run: python -m pytest backend/tests scripts/test_api_sports.py -q
+      - run: python scripts/test_one_xbet_feed.py

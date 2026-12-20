@@ -31,6 +31,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: npm ci
+      - name: Tester le connecteur 1xBet
+        run: python scripts/test_one_xbet_feed.py
       - name: Collecter les sources publiques et créer les prévisions
         run: npm run refresh
         env:
@@ -41,6 +43,8 @@ jobs:
           FOOTBALL_IMPORT_LEAGUES: ${{ vars.FOOTBALL_IMPORT_LEAGUES }}
           MONEY_TIPS_JSON_URLS: ${{ vars.MONEY_TIPS_JSON_URLS }}
           MONEY_TIP_SOURCE_WEIGHTS: ${{ vars.MONEY_TIP_SOURCE_WEIGHTS }}
+          MONEY_1XBET_FEED_URL: ${{ secrets.MONEY_1XBET_FEED_URL }}
+          MONEY_1XBET_FEED_TOKEN: ${{ secrets.MONEY_1XBET_FEED_TOKEN }}
       - name: Enregistrer le nouvel instantané
         run: |
           git config user.name "github-actions[bot]"

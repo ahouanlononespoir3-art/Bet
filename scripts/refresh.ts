@@ -32,5 +32,9 @@ for(const event of all) {
 const keep=new Set(saved.keys());
 const events=all.filter(e=>keep.has(e.id) || Date.parse(e.startsAt)>now.getTime()-3*366*86400000);
 const retainedTips=externalTips.filter(t=>events.some(e=>e.id===t.eventId));
-writeFileSync(file,JSON.stringify({...fresh,events,forecasts:[...saved.values()],externalTips:retainedTips})+"\n");
-console.log("Collecte terminée :",events.length,"événements,",saved.size,"prévisions,",retainedTips.length,"pronostics externes.");
+const oddsMap=new Map<string,NonNullable<Snapshot["bookmakerOdds"]>[number]>();
+for(const odd of [...(previous.bookmakerOdds??[]),...(fresh.bookmakerOdds??[])]) oddsMap.set(odd.id,odd);
+const oddsCutoff=now.getTime()-365*86400000;
+const bookmakerOdds=[...oddsMap.values()].filter(odd=>Date.parse(odd.updatedAt)>=oddsCutoff).slice(-250000);
+writeFileSync(file,JSON.stringify({...fresh,events,forecasts:[...saved.values()],externalTips:retainedTips,bookmakerOdds})+"\n");
+console.log("Collecte terminée :",events.length,"événements,",saved.size,"prévisions,",retainedTips.length,"pronostics externes,",bookmakerOdds.length,"cotes bookmaker historisées.");
