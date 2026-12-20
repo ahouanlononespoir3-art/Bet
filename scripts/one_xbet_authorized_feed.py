@@ -1,0 +1,214 @@
+"""Authorized 1xBet fixture feed importer. Explicitly excludes all odds/markets."""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import os
+import re
+import urllib.error
+import urllib.request
+from typing import Any
+
+DEFAULT_FEED_URL = (
+    "https://1xbet.bj/service-api/main-live-feed/v3/games1x2"
+    "?cfView=3&count=20&country=25&fcountry=25&gr=662&grMode=4&lng=fr&ref=242"
+)
+FEED_URL = os.getenv("ONE_XBET_FEED_URL", DEFAULT_FEED_URL)
+USER_AGENT = "MONEY-authorized-fixture-feed/1.0 (+https://money-sportpredict.vercel.app)"
+MAX_BYTES = 8 * 1024 * 1024
+SPORTS = {
+    "football": "football",
+    "soccer": "football",
+    "basketball": "basketball",
+    "tennis": "tennis",
+    "volleyball": "volleyball",
+    "baseball": "baseball",
+    "ice hockey": "hockey",
+    "hockey": "hockey",
+    "table tennis": "table-tennis",
+    "handball": "handball",
+    "rugby": "rugby",
+}
+STAT_ALLOWLIST = {
+    "xg", "attaques", "attaques dangereuses", "possession %",
+    "tirs cadrés", "tirs non cadrés", "corner", "corners",
+    "cartons jaunes", "red card", "carton rouge", "penalty",
+    "arrêts", "saves", "key passes", "passing accuracy %",
+    "crosses", "fautes", "offsides",
+}
+
+
+def _clean(value: Any) -> str:
+    if value is None:
+        return ""
+    return re.sub(r"\s+", " ", str(value)).strip()
+
+
+def _utc_timestamp(value: Any) -> str | None:
+    try:
+        stamp = int(value)
+        return dt.datetime.fromtimestamp(stamp, tz=dt.timezone.utc).isoformat().replace("+00:00", "Z")
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+
+
+def _score(event: dict) -> list[int] | None:
+    scores = event.get("scores")
+    if not isinstance(scores, dict):
+        return None
+    a, b = scores.get("scoreOpp1"), scores.get("scoreOpp2")
+    if a is None or b is None:
+        full = _clean(scores.get("fullScore"))
+        match = re.fullmatch(r"(\d+)\s*[-:]\s*(\d+)", full)
+        if not match:
+            return None
+        a, b = match.groups()
+    try:
+        return [int(a), int(b)]
+    except (TypeError, ValueError):
+        return None
+
+
+def _live_stats(event: dict) -> dict[str, dict[str, float | int | str]]:
+    scores = event.get("scores")
+    tablo = scores.get("tabloStats") if isinstance(scores, dict) else None
+    if not isinstance(tablo, dict):
+        return {}
+    result = {}
+    for rows in tablo.values():
+        if not isinstance(rows, list):
+            continue
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            name = _clean(row.get("name")).lower()
+            if name not in STAT_ALLOWLIST:
+                continue
+            values = {}
+            for key, target in (("s1", "home"), ("s2", "away")):
+                raw = _clean(row.get(key))
+                if not raw:
+                    continue
+                try:
+                    number = float(raw.replace(",", "."))
+                    values[target] = int(number) if number.is_integer() else number
+                except ValueError:
+                    values[target] = raw[:40]
+            if values:
+                result[name] = values
+    return result
+
+
+def normalize_feed(payload: Any, now: dt.datetime | None = None) -> list[dict]:
+    """Convert the provider response to a strict allowlist; market arrays are never read."""
+    now = now or dt.datetime.now(dt.timezone.utc)
+    rows = payload if isinstance(payload, list) else payload.get("games", []) if isinstance(payload, dict) else []
+    if not isinstance(rows, list):
+        return []
+    normalized = []
+    for row in rows[:500]:
+        if not isinstance(row, dict):
+            continue
+        sport_obj = row.get("sport") if isinstance(row.get("sport"), dict) else {}
+        sport_label = _clean(sport_obj.get("nameEng") or sport_obj.get("name")).strip()
+        sport = SPORTS.get(sport_label.lower())
+        liga = row.get("liga") if isinstance(row.get("liga"), dict) else {}
+        opp1 = row.get("opponent1") if isinstance(row.get("opponent1"), dict) else {}
+        opp2 = row.get("opponent2") if isinstance(row.get("opponent2"), dict) else {}
+        home = _clean(opp1.get("fullNameEng") or opp1.get("fullName"))
+        away = _clean(opp2.get("fullNameEng") or opp2.get("fullName"))
+        starts_at = _utc_timestamp(row.get("startTs"))
+        if not sport or not home or not away or not starts_at:
+            continue
+        start_dt = dt.datetime.fromisoformat(starts_at.replace("Z", "+00:00"))
+        stats_info = row.get("statisticInfo") if isinstance(row.get("statisticInfo"), dict) else {}
+        scores = row.get("scores") if isinstance(row.get("scores"), dict) else {}
+        score = _score(row)
+        status_code = stats_info.get("status")
+        timer = scores.get("timer") if isinstance(scores.get("timer"), dict) else {}
+        if str(status_code) == "3" and (timer.get("timeRun") or scores.get("statusLineStr")):
+            status = "live"
+        elif start_dt > now:
+            status = "scheduled"
+            score = None
+        elif score is not None:
+            status = "finished"
+        else:
+            status = "scheduled"
+        comp_name = _clean(liga.get("nameEng") or liga.get("name")) or "Compétition non renseignée"
+        comp_country = _clean(liga.get("countryName"))
+        comp_id = _clean(liga.get("id"))
+        event_id = _clean(row.get("id"))
+        const_id = _clean(row.get("constId"))
+        info = row.get("matchInfo") if isinstance(row.get("matchInfo"), dict) else {}
+        item = {
+            "sport": sport,
+            "competition": re.sub(r"[^a-z0-9]+", "-", comp_name.lower()).strip("-")[:80] or sport,
+            "competitionName": comp_name,
+            "home": home,
+            "away": away,
+            "startsAt": starts_at,
+            "timeKnown": True,
+            "status": status,
+            "sources": ["1xbet-authorized-feed"],
+            "sourceIds": {"1xbet": event_id, "const": const_id},
+        }
+        if comp_country:
+            item["competitionCountry"] = comp_country
+        if comp_id:
+            item["competitionSourceId"] = comp_id
+        if score is not None:
+            item["score"] = score
+        if status == "live":
+            item["liveStats"] = _live_stats(row)
+            period = _clean(scores.get("currentPeriodName") or sport_obj.get("timeName"))
+            clock = _clean(scores.get("statusLineStr"))
+            if period:
+                item["livePeriod"] = period[:60]
+            if clock:
+                item["liveClock"] = clock[:40]
+        stage = _clean(info.get("tournamentStage"))
+        if stage:
+            item["stage"] = stage[:80]
+        venue = _clean(info.get("location"))
+        if venue:
+            item["venue"] = venue[:100]
+        normalized.append(item)
+    return normalized
+
+
+def fetch_authorized_events(stamp: str) -> tuple[list[dict], dict]:
+    provider = {
+        "id": "1xbet-authorized-feed",
+        "name": "1xBet — flux autorisé (sans cotes)",
+        "url": "https://1xbet.bj/fr",
+        "count": 0,
+        "state": "disabled",
+        "checkedAt": stamp,
+        "detail": "Collecte non exécutée.",
+    }
+    request = urllib.request.Request(
+        FEED_URL,
+        headers={"User-Agent": USER_AGENT, "Accept": "application/json", "Accept-Language": "fr"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            if response.status != 200:
+                raise RuntimeError(f"HTTP {response.status}")
+            raw = response.read(MAX_BYTES + 1)
+        if len(raw) > MAX_BYTES:
+            raise RuntimeError("Réponse supérieure à la limite de 8 Mo.")
+        payload = json.loads(raw.decode("utf-8", "replace"))
+        events = normalize_feed(payload)
+        provider.update({
+            "count": len(events),
+            "state": "ok" if events else "limited",
+            "detail": f"Flux autorisé lu; {len(events)} rencontres normalisées. Cotes et marchés ignorés et non enregistrés.",
+        })
+        return events, provider
+    except urllib.error.HTTPError as exc:
+        state = "limited" if exc.code in (403, 429, 503) else "error"
+        provider.update({"state": state, "detail": f"Flux indisponible (HTTP {exc.code}); aucune tentative de contournement."})
+    except Exception as exc:
+        provider.update({"state": "error", "detail": f"Flux non importé ({type(exc).__name__}); aucune donnée brute journalisée."})
+    return [], provider

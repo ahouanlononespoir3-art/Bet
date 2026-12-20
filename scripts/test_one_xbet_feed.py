@@ -1,65 +1,65 @@
-import os
+import datetime as dt
 import unittest
-from unittest.mock import patch
 
-from one_xbet_feed import load_one_xbet_feed
+from one_xbet_authorized_feed import normalize_feed
 
 
-class OneXBetFeedTests(unittest.TestCase):
+class AuthorizedOneXBetFeedTests(unittest.TestCase):
     def setUp(self):
-        self.payload = {
-            "events": [{
-                "id": "xbet-123",
-                "sport": "football",
-                "competition": {"id": "pl", "name": "Premier League"},
-                "homeTeam": {"id": "ars", "name": "Arsenal"},
-                "awayTeam": {"id": "che", "name": "Chelsea"},
-                "startTime": "2027-01-10T16:30:00Z",
-                "status": "scheduled",
-                "markets": [{
-                    "id": "1x2", "name": "1X2",
-                    "selections": [
-                        {"id": "1", "name": "Arsenal", "odds": 2.1},
-                        {"id": "x", "name": "Draw", "odds": 3.4},
-                        {"id": "2", "name": "Chelsea", "odds": 3.6}
-                    ]
-                }, {
-                    "id": "total", "name": "Total goals", "line": 2.5,
-                    "outcomes": [{"name": "Over", "price": 1.9}, {"name": "Under", "price": 1.95}]
-                }]
-            }]
+        self.now = dt.datetime(2026, 12, 20, 17, 0, tzinfo=dt.timezone.utc)
+        self.event = {
+            "id": 781273518, "constId": 398932473,
+            "sport": {"nameEng": "Football", "timeName": "Mi-temps"},
+            "liga": {"id": 88637, "nameEng": "England. Premier League", "countryName": "Angleterre"},
+            "opponent1": {"fullNameEng": "Arsenal"},
+            "opponent2": {"fullNameEng": "Manchester United"},
+            "startTs": 1797784200, "statisticInfo": {"status": 3},
+            "scores": {"scoreOpp1": 2, "scoreOpp2": 0, "fullScore": "2-0",
+                "currentPeriodName": "1ère mi-temps", "statusLineStr": "42 minutes",
+                "timer": {"timeRun": True}, "tabloStats": {"0": [
+                    {"name": "xG", "s1": "0.38", "s2": "0.35"},
+                    {"name": "Possession %", "s1": "50", "s2": "50"},
+                    {"name": "Tirs cadrés", "s1": "4", "s2": "2"}]}},
+            "matchInfo": {"tournamentStage": "Tour 16", "location": "Emirates (Londres)"},
+            "eventGroups": [{"market": "1X2", "odds": [1.2, 3.4, 5.6]}],
+            "centralBlockEventGroups": [{"market": "Total", "price": 1.8}],
         }
 
-    def test_normalizes_all_markets_and_odds(self):
-        existing = [{
-            "id": "money-event-1", "sport": "football", "status": "scheduled",
-            "home": "Arsenal", "away": "Chelsea", "startsAt": "2027-01-10T16:30:00Z"
-        }]
-        with patch.dict(os.environ, {"MONEY_1XBET_FEED_URL": "https://feed.example/authorized.json"}), \
-             patch("one_xbet_feed._fetch_feed", return_value=self.payload):
-            fixtures, odds, provider, metadata = load_one_xbet_feed(existing, "2027-01-01T00:00:00Z")
-        self.assertEqual(fixtures, [])
-        self.assertEqual(len(odds), 5)
-        self.assertTrue(all(row["eventId"] == "money-event-1" for row in odds))
-        self.assertEqual(provider["state"], "ok")
-        self.assertEqual(metadata["oddsCount"], 5)
-        self.assertEqual({row["market"] for row in odds}, {"1X2", "Total goals"})
+    def test_fixture_and_live_stats_are_normalized_without_markets(self):
+        event = normalize_feed([self.event], now=self.now)[0]
+        self.assertEqual((event["sport"], event["home"], event["away"]), ("football", "Arsenal", "Manchester United"))
+        self.assertEqual(event["status"], "live")
+        self.assertEqual(event["score"], [2, 0])
+        self.assertEqual(event["sourceIds"]["1xbet"], "781273518")
+        self.assertEqual(event["liveStats"]["xg"], {"home": 0.38, "away": 0.35})
+        self.assertNotIn("eventGroups", event)
+        self.assertNotIn("centralBlockEventGroups", event)
+        self.assertNotIn("odds", event)
+        self.assertNotIn("markets", event)
 
-    def test_adds_supported_new_fixture_with_matching_stable_id(self):
-        with patch.dict(os.environ, {"MONEY_1XBET_FEED_URL": "https://feed.example/authorized.json"}), \
-             patch("one_xbet_feed._fetch_feed", return_value=self.payload):
-            fixtures, odds, provider, metadata = load_one_xbet_feed([], "2027-01-01T00:00:00Z")
-        self.assertEqual(len(fixtures), 1)
-        self.assertEqual(fixtures[0]["id"], odds[0]["eventId"])
-        self.assertIn("1xbet-authorized", fixtures[0]["sources"])
-        self.assertEqual(provider["state"], "ok")
+    def test_multiple_sports(self):
+        payload = []
+        for index, sport in enumerate(("Basketball", "Volleyball", "Tennis", "Baseball")):
+            row = dict(self.event)
+            row["id"] = index + 1
+            row["sport"] = {"nameEng": sport}
+            payload.append(row)
+        self.assertEqual({row["sport"] for row in normalize_feed(payload, now=self.now)},
+                         {"basketball", "volleyball", "tennis", "baseball"})
 
-    def test_disabled_without_authorized_feed_url(self):
-        with patch.dict(os.environ, {}, clear=True):
-            fixtures, odds, provider, metadata = load_one_xbet_feed([], "2027-01-01T00:00:00Z")
-        self.assertEqual(fixtures, [])
-        self.assertEqual(odds, [])
-        self.assertEqual(provider["state"], "disabled")
+    def test_future_event_is_scheduled_without_score(self):
+        row = dict(self.event)
+        row["startTs"] = 1893456000
+        row["statisticInfo"] = {"status": 0}
+        row["scores"] = {"scoreOpp1": None, "scoreOpp2": None, "timer": {"timeRun": False}}
+        event = normalize_feed([row], now=self.now)[0]
+        self.assertEqual(event["status"], "scheduled")
+        self.assertNotIn("score", event)
+
+    def test_unknown_sport_is_rejected(self):
+        row = dict(self.event)
+        row["sport"] = {"nameEng": "Unknown sport"}
+        self.assertEqual(normalize_feed([row], now=self.now), [])
 
 
 if __name__ == "__main__":
