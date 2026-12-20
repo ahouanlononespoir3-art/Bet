@@ -37,29 +37,46 @@ class AuthorizedOneXBetFeedTests(unittest.TestCase):
         self.assertNotIn("odds", event)
         self.assertNotIn("markets", event)
 
-    def test_normalizes_named_odds_from_both_market_containers(self):
+    def test_normalizes_real_1xbet_group_and_selection_shape(self):
         row = dict(self.event)
         row["eventGroups"] = [{
-            "name": "1X2",
-            "events": [
-                {"name": "1", "odds": 2.15},
-                {"name": "X", "odds": 3.2},
-                {"name": "2", "odds": 3.7},
-            ],
+            "groupId": 1,
+            "shortGroupId": 1,
+            "events": [[
+                {"type": 1, "cf": 2.15, "cfView": "2.15"},
+                {"type": 2, "cf": 3.2, "cfView": "3.20"},
+                {"type": 3, "cf": 3.7, "cfView": "3.70"},
+            ]],
         }]
         row["centralBlockEventGroups"] = [{
-            "marketName": "Total buts",
-            "line": 2.5,
-            "selections": [
-                {"label": "Plus de 2,5", "price": 1.85},
-                {"label": "Moins de 2,5", "price": 1.95},
-            ],
+            "groupId": 9,
+            "shortGroupId": 9,
+            "events": [[
+                {"type": 9, "parameter": 2.5, "cf": 1.85, "cfView": "1.85"},
+                {"type": 10, "parameter": 2.5, "cf": 1.95, "cfView": "1.95"},
+            ]],
         }]
-        odds = normalize_odds(row, "2026-12-20T17:00:00Z")
+        bets_model = {
+            "1": {"N": "^1^ gagne"},
+            "2": {"N": "Draw"},
+            "3": {"N": "^2^ gagne"},
+            "9": {"N": "Over ()"},
+            "10": {"N": "Under ()"},
+        }
+        bets_model_group = {"1": {"N": "1x2"}, "9": {"N": "Total buts"}}
+        odds = normalize_odds(
+            row, "2026-12-20T17:00:00Z", bets_model, bets_model_group
+        )
         self.assertEqual(len(odds), 5)
-        self.assertEqual({item["market"] for item in odds}, {"1X2", "Total buts"})
+        self.assertEqual({item["market"] for item in odds},
+                         {"Résultat du match", "Total buts"})
+        self.assertEqual({item["selection"] for item in odds},
+                         {"Arsenal gagne", "Match nul", "Manchester United gagne",
+                          "Plus de 2.5", "Moins de 2.5"})
         self.assertTrue(all(1.01 <= item["odds"] <= 1000 for item in odds))
         self.assertTrue(all(item["sourceEventId"] == "781273518" for item in odds))
+        self.assertTrue(all(item["marketId"] for item in odds))
+        self.assertTrue(all(item["selectionId"] for item in odds))
 
     def test_feed_limit_is_capped_at_twenty(self):
         url = _feed_url("https://1xbet.bj/service-api/main-live-feed/v3/games1x2?count=500&lng=fr")

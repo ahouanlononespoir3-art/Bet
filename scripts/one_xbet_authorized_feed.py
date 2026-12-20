@@ -191,30 +191,85 @@ def _feed_url(url: str) -> str:
 
 
 
+
+BET_NAMES_URL = "https://v2l.traincdn.com/genfiles/cms/betstemplates/betsNames_full_en.js"
+
+
+def load_bet_name_maps() -> tuple[dict, dict]:
+    """Load public 1xBet market/outcome labels; odds collection still works without them."""
+    request = urllib.request.Request(
+        BET_NAMES_URL,
+        headers={"User-Agent": USER_AGENT, "Accept": "text/javascript,*/*"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=12) as response:
+            raw = response.read(6 * 1024 * 1024 + 1)
+        if len(raw) > 6 * 1024 * 1024:
+            return {}, {}
+        source = raw.decode("utf-8", "replace")
+        matches = []
+        for variable in ("betsModel", "betsModelGroup"):
+            match = re.search(
+                rf"(?:var|let|const)\s+{variable}\s*=\s*(\{{.*?\}})\s*;",
+                source, re.DOTALL,
+            )
+            if not match:
+                return {}, {}
+            matches.append(json.loads(match.group(1)))
+        if isinstance(matches[0], dict) and isinstance(matches[1], dict):
+            return matches[0], matches[1]
+    except Exception:
+        pass
+    return {}, {}
+
+
 def _market_label(value: Any) -> str:
-    if isinstance(value, dict):
-        for key in ("name", "nameEng", "title", "label", "default"):
-            if value.get(key):
-                return _clean(value[key])[:120]
-    return _clean(value)[:120]
+    label = _clean(value)
+    lowered = label.casefold()
+    translations = {
+        "1x2": "Résultat du match",
+        "winner": "Vainqueur du match",
+        "result": "Résultat du match",
+        "total": "Total",
+        "over/under": "Plus/Moins",
+        "both teams to score": "Les deux équipes marquent",
+        "double chance": "Double chance",
+        "handicap": "Handicap",
+        "total 1": "Total équipe domicile",
+        "total 2": "Total équipe extérieure",
+    }
+    return translations.get(lowered, label[:120])
 
 
-
-def _structure_only(value: Any, depth: int = 0) -> Any:
-    """Describe market JSON keys and container sizes without exposing scalar values."""
-    if depth >= 7:
-        return type(value).__name__
-    if isinstance(value, dict):
-        return {str(key)[:60]: _structure_only(child, depth + 1)
-                for key, child in list(value.items())[:18]}
-    if isinstance(value, list):
-        return {"type": "list", "length": len(value),
-                "sample": _structure_only(value[0], depth + 1) if value else None}
-    return type(value).__name__
+def _selection_label(template: Any, home: str, away: str, line: Any = None) -> str:
+    label = _clean(template)
+    if not label:
+        return ""
+    label = label.replace("^1^", home).replace("^2^", away)
+    if line is not None:
+        label = label.replace("()", _clean(line))
+    label = re.sub(r"\bteam\s+1\b", home, label, flags=re.IGNORECASE)
+    label = re.sub(r"\bteam\s+2\b", away, label, flags=re.IGNORECASE)
+    lowered = label.casefold().strip()
+    if lowered in {"draw", "tie", "x"}:
+        return "Match nul"
+    if lowered in {"yes", "oui"}:
+        return "Oui"
+    if lowered in {"no", "non"}:
+        return "Non"
+    if lowered.startswith("over "):
+        return "Plus de " + label[5:]
+    if lowered == "over":
+        return "Plus de"
+    if lowered.startswith("under "):
+        return "Moins de " + label[6:]
+    if lowered == "under":
+        return "Moins de"
+    return label[:120]
 
 
 def _decimal_price(selection: dict) -> float | None:
-    for key in ("odds", "price", "coefficient", "decimalOdds", "odd", "value"):
+    for key in ("cf", "odds", "price", "coefficient", "decimalOdds", "odd", "value"):
         raw = selection.get(key)
         if isinstance(raw, dict):
             raw = raw.get("decimal") or raw.get("value") or raw.get("price")
@@ -227,8 +282,15 @@ def _decimal_price(selection: dict) -> float | None:
     return None
 
 
-def normalize_odds(event: dict, stamp: str) -> list[dict]:
-    """Extract only clearly labelled decimal prices from event odds groups."""
+def normalize_odds(
+    event: dict,
+    stamp: str,
+    bets_model: dict | None = None,
+    bets_model_group: dict | None = None,
+) -> list[dict]:
+    """Normalize the real 1xBet eventGroups shape (groupId/events/type/cf)."""
+    bets_model = bets_model or {}
+    bets_model_group = bets_model_group or {}
     groups = []
     for key in ("eventGroups", "centralBlockEventGroups"):
         value = event.get(key)
@@ -237,55 +299,74 @@ def normalize_odds(event: dict, stamp: str) -> list[dict]:
     event_id = _clean(event.get("id"))
     if not event_id:
         return []
+    sport_obj = event.get("sport") if isinstance(event.get("sport"), dict) else {}
+    liga = event.get("liga") if isinstance(event.get("liga"), dict) else {}
+    opp1 = event.get("opponent1") if isinstance(event.get("opponent1"), dict) else {}
+    opp2 = event.get("opponent2") if isinstance(event.get("opponent2"), dict) else {}
+    home = _clean(opp1.get("fullNameEng") or opp1.get("fullName"))
+    away = _clean(opp2.get("fullNameEng") or opp2.get("fullName"))
     output: dict[str, dict] = {}
-    def walk(node: Any, market: str, line: Any = None, depth: int = 0):
-        if depth > 8:
+
+    def add_selection(group_id: Any, market: str, node: dict) -> None:
+        price = _decimal_price(node)
+        selection_type = node.get("type")
+        if price is None or selection_type is None:
+            return
+        line = node.get("parameter", node.get("P"))
+        model = bets_model.get(str(selection_type), {})
+        template = model.get("N") if isinstance(model, dict) else None
+        selection = _selection_label(template, home, away, line)
+        if not selection:
+            params = node.get("eventParams")
+            params = params.get("params") if isinstance(params, dict) else None
+            selection = _clean(params[0]) if isinstance(params, list) and params else f"Sélection #{selection_type}"
+        updated = _utc_timestamp(node.get("updatedAt")) or stamp
+        ident = hashlib.sha256(
+            f"{event_id}|{group_id}|{selection_type}|{line}|{price}".encode()
+        ).hexdigest()[:24]
+        output[ident] = {
+            "id": ident,
+            "eventId": event_id,
+            "sourceEventId": event_id,
+            "marketId": _clean(group_id),
+            "market": market[:120],
+            "selectionId": _clean(selection_type),
+            "selection": selection[:120],
+            "line": _clean(line) if line is not None else None,
+            "odds": price,
+            "status": _clean(node.get("status") or "active")[:40],
+            "updatedAt": updated,
+            "source": "1xbet",
+        }
+
+    def walk_selections(node: Any, group_id: Any, market: str, depth: int = 0) -> None:
+        if depth > 10:
             return
         if isinstance(node, list):
-            for child in node[:500]:
-                walk(child, market, line, depth + 1)
+            for child in node[:1000]:
+                walk_selections(child, group_id, market, depth + 1)
             return
         if not isinstance(node, dict):
             return
-        next_market = market
-        for key in ("marketName", "market", "nameEng", "name", "title", "caption"):
-            candidate = node.get(key)
-            if isinstance(candidate, str) and candidate.strip() and not any(
-                k in node for k in ("odds", "price", "coefficient", "decimalOdds", "odd", "value")
-            ):
-                next_market = candidate.strip()[:120]
-                break
-        next_line = node.get("line", node.get("handicap", node.get("total", line)))
-        price = _decimal_price(node)
-        selection = ""
-        for key in ("selection", "outcome", "label", "shortName", "name", "nameEng", "title"):
-            candidate = node.get(key)
-            if isinstance(candidate, str) and candidate.strip():
-                selection = candidate.strip()[:120]
-                break
-        if price is not None and selection and market:
-            updated = _utc_timestamp(node.get("updatedAt")) or stamp
-            ident = hashlib.sha256(f"{event_id}|{market}|{selection}|{next_line}|{price}".encode()).hexdigest()[:24]
-            output[ident] = {
-                "id": ident, "eventId": event_id, "sourceEventId": event_id,
-                "marketId": _clean(node.get("marketId") or node.get("typeId") or ""),
-                "market": market[:120], "selectionId": _clean(node.get("selectionId") or node.get("id") or ""), "selection": selection,
-                "line": _clean(next_line) if next_line is not None else None,
-                "odds": price, "status": _clean(node.get("status") or "active")[:40],
-                "updatedAt": updated, "source": "1xbet",
-            }
+        if "cf" in node and "type" in node:
+            add_selection(group_id, market, node)
+            return
         for child in node.values():
             if isinstance(child, (dict, list)):
-                walk(child, next_market, next_line, depth + 1)
+                walk_selections(child, group_id, market, depth + 1)
+
     for group in groups:
-        if isinstance(group, dict):
-            label = _market_label(group.get("marketName") or group.get("name") or group.get("title") or group.get("market"))
-            if label:
-                walk(group, label, group.get("line"))
+        if not isinstance(group, dict):
+            continue
+        group_id = group.get("groupId", group.get("shortGroupId"))
+        group_model = bets_model_group.get(str(group_id), {})
+        raw_market = group_model.get("N") if isinstance(group_model, dict) else None
+        market = _market_label(raw_market or f"Marché #{group_id}")
+        walk_selections(group.get("events", []), group_id, market)
     return list(output.values())[:5000]
 
 
-def _fetch_one_feed(feed_name: str, url: str, stamp: str) -> tuple[list[dict], list[dict], dict]:
+def _fetch_one_feed(feed_name: str, url: str, stamp: str, bets_model: dict, bets_model_group: dict) -> tuple[list[dict], list[dict], dict]:
     provider = {
         "id": f"1xbet-{feed_name}-feed",
         "name": f"1xBet — {'prématch' if feed_name == 'prematch' else 'direct'}",
@@ -311,20 +392,13 @@ def _fetch_one_feed(feed_name: str, url: str, stamp: str) -> tuple[list[dict], l
         if not isinstance(rows, list):
             rows = []
         events = normalize_feed(payload)
-        odds = [odd for row in rows[:500] if isinstance(row, dict) for odd in normalize_odds(row, stamp)]
-        market_shape = {}
-        if rows and isinstance(rows[0], dict):
-            for key in ("eventGroups", "centralBlockEventGroups"):
-                if key in rows[0]:
-                    market_shape[key] = _structure_only(rows[0][key])
-        shape_text = json.dumps(market_shape, ensure_ascii=False, separators=(",", ":"))[:2400]
+        odds = [odd for row in rows[:500] if isinstance(row, dict) for odd in normalize_odds(row, stamp, bets_model, bets_model_group)]
         provider.update({
             "count": len(events),
             "state": "ok" if events else "limited",
             "detail": (
                 f"Flux {feed_name} lu; {len(events)} rencontres normalisées et "
-                f"{len(odds)} cotes reconnues (limite demandée: {FEED_MAX_EVENTS}). "
-                f"Structure marchés (clés/types seulement): {shape_text}"
+                f"{len(odds)} cotes décimales normalisées (limite demandée: {FEED_MAX_EVENTS})."
             ),
         })
         provider["oddsCount"] = len(odds)
@@ -339,8 +413,9 @@ def _fetch_one_feed(feed_name: str, url: str, stamp: str) -> tuple[list[dict], l
 
 def fetch_authorized_events(stamp: str) -> tuple[list[dict], list[dict], list[dict]]:
     """Read both public sports feeds and retain normalized fixture and odds fields only."""
-    prematch, prematch_odds, prematch_provider = _fetch_one_feed("prematch", PREMATCH_FEED_URL, stamp)
-    live, live_odds, live_provider = _fetch_one_feed("live", LIVE_FEED_URL, stamp)
+    bets_model, bets_model_group = load_bet_name_maps()
+    prematch, prematch_odds, prematch_provider = _fetch_one_feed("prematch", PREMATCH_FEED_URL, stamp, bets_model, bets_model_group)
+    live, live_odds, live_provider = _fetch_one_feed("live", LIVE_FEED_URL, stamp, bets_model, bets_model_group)
 
     # Merge duplicate events from both feeds. Live status, score and statistics take precedence.
     merged: dict[tuple[str, str, str, str], dict] = {}
