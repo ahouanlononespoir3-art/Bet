@@ -199,6 +199,20 @@ def _market_label(value: Any) -> str:
     return _clean(value)[:120]
 
 
+
+def _structure_only(value: Any, depth: int = 0) -> Any:
+    """Describe market JSON keys and container sizes without exposing scalar values."""
+    if depth >= 4:
+        return type(value).__name__
+    if isinstance(value, dict):
+        return {str(key)[:60]: _structure_only(child, depth + 1)
+                for key, child in list(value.items())[:18]}
+    if isinstance(value, list):
+        return {"type": "list", "length": len(value),
+                "sample": _structure_only(value[0], depth + 1) if value else None}
+    return type(value).__name__
+
+
 def _decimal_price(selection: dict) -> float | None:
     for key in ("odds", "price", "coefficient", "decimalOdds", "odd", "value"):
         raw = selection.get(key)
@@ -298,13 +312,19 @@ def _fetch_one_feed(feed_name: str, url: str, stamp: str) -> tuple[list[dict], l
             rows = []
         events = normalize_feed(payload)
         odds = [odd for row in rows[:500] if isinstance(row, dict) for odd in normalize_odds(row, stamp)]
+        market_shape = {}
+        if rows and isinstance(rows[0], dict):
+            for key in ("eventGroups", "centralBlockEventGroups"):
+                if key in rows[0]:
+                    market_shape[key] = _structure_only(rows[0][key])
+        shape_text = json.dumps(market_shape, ensure_ascii=False, separators=(",", ":"))[:1400]
         provider.update({
             "count": len(events),
             "state": "ok" if events else "limited",
             "detail": (
                 f"Flux {feed_name} lu; {len(events)} rencontres normalisées et "
-                f"{len(odds)} cotes reconnues "
-                f"(limite demandée: {FEED_MAX_EVENTS})."
+                f"{len(odds)} cotes reconnues (limite demandée: {FEED_MAX_EVENTS}). "
+                f"Structure marchés (clés/types seulement): {shape_text}"
             ),
         })
         provider["oddsCount"] = len(odds)
