@@ -133,48 +133,45 @@
 @media(max-width:800px){.home-shortcuts{grid-template-columns:1fr}.home-featured{border-radius:17px}.home-ranking-row{padding:11px 12px}}
 @media(max-width:520px){.home-featured{padding:17px 15px 12px}.home-featured-top{align-items:flex-start}.home-featured-date{font-size:10px}.home-featured-match{padding-top:14px}.home-featured-match h2{font-size:24px}.home-featured-pick{padding:11px 12px}.home-featured-pick strong{font-size:14px}.home-featured-pick>b{font-size:25px}.home-featured-bottom{font-size:10px}.home-ranking-teams strong{font-size:12px}.home-ranking-percent{font-size:16px}.home-ranking-number{width:25px;height:25px}.home-shortcut{padding:11px}.home-competition-heading{padding:9px 10px}}
 
-/* Analyses: day navigation, source-driven filters and competition hierarchy */
-.analysis-day-switch{display:flex;gap:8px;margin:0 0 17px;padding:5px;background:var(--surface);border:1px solid var(--line);border-radius:13px;width:max-content;max-width:100%}
-.analysis-day-switch button{display:flex;align-items:center;gap:12px;border:0;background:transparent;color:var(--muted);padding:10px 16px;border-radius:9px;font-weight:700}
-.analysis-day-switch button b{font-size:11px;background:var(--bg);padding:3px 7px;border-radius:20px}
-.analysis-day-switch button.active{background:var(--accent);color:white}
-.analysis-day-switch button.active b{background:#ffffff2b;color:white}
-.analysis-toolbar{margin-bottom:18px}
-.analysis-toolbar .filters{margin-bottom:8px}
-.analysis-toolbar .filters select{min-width:175px}
-.analysis-results-count{font-size:12px;color:var(--muted);text-align:right}
-.analysis-results-count strong{color:var(--text)}
-.analysis-groups{display:grid;gap:24px}
-.analysis-sport-group{margin:0!important}
-.analysis-sport-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:11px;padding-bottom:10px;border-bottom:2px solid var(--line)}
+
+/* Analyses: advanced filters, data transparency and responsive match rows */
+.analysis-data-freshness{margin:-13px 0 18px;color:var(--muted);font-size:12px}
+.analysis-day-switch{display:flex;gap:8px;margin:0 0 15px;padding:5px;background:var(--surface);border:1px solid var(--line);border-radius:13px;width:max-content;max-width:100%}
+.analysis-day-switch button{border:0;background:transparent;color:var(--muted);border-radius:9px;padding:9px 15px;font-weight:650;font-size:13px}
+.analysis-day-switch button.active{background:var(--soft);color:var(--accent)}
+.analysis-day-switch b{margin-left:7px;font-size:11px}
+.analysis-toolbar{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:18px;box-shadow:var(--shadow)}
+.analysis-filters{margin:0 0 11px}
+.analysis-filters input{flex:1 1 260px}
+.analysis-filters select{flex:1 1 170px;min-width:150px}
+.analysis-toggle-row{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:3px 0 10px;border-bottom:1px solid var(--line)}
+.analysis-toggle-row label{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:12px;font-weight:600}
+.analysis-toggle-row input{accent-color:var(--accent);width:15px;height:15px}
+.analysis-reset{border:1px solid var(--line);background:var(--surface);color:var(--accent);padding:6px 10px;border-radius:8px;font-size:12px;font-weight:700}
+.analysis-summary{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding-top:10px;color:var(--muted);font-size:12px}
+.analysis-summary strong{font-size:18px;color:var(--text)}
+.analysis-summary span{padding-left:9px;border-left:1px solid var(--line)}
+.analysis-sport-group{margin:0 0 23px!important}
+.analysis-sport-heading,.analysis-competition-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
 .analysis-sport-heading h2{font-size:21px}
 .analysis-sport-heading span,.analysis-competition-heading span{font-size:12px;color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:30px;padding:3px 9px}
-.analysis-competition{margin:0 0 16px!important}
-.analysis-competition-heading{display:flex;align-items:center;gap:10px;margin:0 0 8px}
+.analysis-competition{margin:0 0 15px!important}
+.analysis-competition-heading{padding:0 2px}
 .analysis-competition-heading h3{font-size:15px;letter-spacing:-.01em}
-.analysis-event-row{display:grid;grid-template-columns:105px minmax(0,1fr) minmax(150px,190px);align-items:center;gap:14px}
-.analysis-event-time{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
-.analysis-event-row .row-main>small{display:block;margin-top:5px;font-size:11px}
-.analysis-event-row .row-pick{max-width:none}
-.analysis-event-row .row-pick b{font-size:18px}
-@media(max-width:800px){
- .analysis-day-switch{width:100%}
- .analysis-day-switch button{flex:1;justify-content:center;padding:10px}
- .analysis-toolbar .filters{display:grid;grid-template-columns:1fr 1fr}
- .analysis-toolbar .filters input{grid-column:1/-1}
- .analysis-toolbar .filters select{width:100%;min-width:0}
- .analysis-event-row{grid-template-columns:1fr minmax(108px,130px);gap:8px}
- .analysis-event-time{grid-column:1/-1;font-size:11px}
- .analysis-event-row .row-main{grid-column:1}
- .analysis-event-row .row-pick{grid-column:2;grid-row:2}
- .analysis-event-row .list-teams{flex-wrap:wrap;gap:4px}
-}
-@media(max-width:480px){
- .analysis-toolbar .filters{grid-template-columns:1fr}
- .analysis-toolbar .filters input{grid-column:auto}
- .analysis-event-row{grid-template-columns:1fr}
- .analysis-event-time,.analysis-event-row .row-main,.analysis-event-row .row-pick{grid-column:1;grid-row:auto}
- .analysis-event-row .row-pick{text-align:left;border-top:1px solid var(--line);padding-top:8px;max-width:none}
- .analysis-event-row .row-pick b{display:inline-block;margin-left:8px}
- .analysis-results-count{text-align:left}
-}
+.analysis-event-row{display:grid;grid-template-columns:115px minmax(0,1fr) minmax(180px,.7fr) auto;align-items:center;gap:13px}
+.analysis-event-time{font-size:12px;color:var(--muted);white-space:nowrap}
+.analysis-event-row .row-main{min-width:0}
+.list-teams{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.list-teams strong{font-size:13px}
+.list-teams>span{color:var(--muted);font-size:12px}
+.analysis-event-row .row-main>small{display:block;margin-top:4px;font-size:11px}
+.analysis-event-row .row-pick{text-align:left;max-width:none;min-width:0}
+.analysis-event-row .row-pick small{display:block;color:var(--muted);font-size:10px;margin-bottom:2px}
+.analysis-event-row .row-pick span{display:block;overflow-wrap:anywhere;color:var(--text);font-weight:650}
+.analysis-event-row .row-pick b{color:var(--accent);font-size:15px}
+.analysis-odds-badge{white-space:nowrap;border:1px solid var(--line);border-radius:7px;padding:4px 7px;color:var(--muted);font-size:10px;font-weight:700}
+.analysis-odds-badge.available{border-color:#a8d9c9;background:#eaf8f2;color:#176b51}
+[data-theme=dark] .analysis-odds-badge.available{background:#173b34;color:#a7e4d0;border-color:#326b5b}
+.analysis-method-note{margin:16px 0 5px;color:var(--muted);font-size:11px;line-height:1.6}
+@media(max-width:900px){.analysis-event-row{grid-template-columns:105px minmax(0,1fr) minmax(150px,.65fr)}.analysis-odds-badge{grid-column:2/-1;justify-self:start;margin-top:-5px}}
+@media(max-width:600px){.analysis-day-switch{width:100%}.analysis-day-switch button{flex:1}.analysis-toolbar{padding:10px}.analysis-filters select,.analysis-filters input{width:100%;flex:1 1 100%}.analysis-toggle-row{gap:10px}.analysis-summary{gap:7px}.analysis-summary span{padding-left:7px}.analysis-event-row{grid-template-columns:1fr auto;gap:7px 9px;align-items:start;padding:12px}.analysis-event-time{grid-column:1/-1}.analysis-event-row .row-main{grid-column:1/-1}.analysis-event-row .row-pick{grid-column:1;max-width:100%;text-align:left}.analysis-odds-badge{grid-column:2;grid-row:3;justify-self:end;align-self:center}.list-teams{gap:5px}.list-teams strong{font-size:12px}.analysis-sport-heading h2{font-size:19px}}
