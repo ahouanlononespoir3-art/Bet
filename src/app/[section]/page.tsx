@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { data, upcoming, history } from "@/lib/money/data";
-import { Heading, SectionTitle } from "@/components/money-ui";
+import { Heading } from "@/components/money-ui";
+import { SourcesDashboard } from "@/components/sources-dashboard";
 import { EventList } from "@/components/event-list";
 import { FavoriteEntities } from "@/components/favorite-entities";
 import { HistoryTable, Performance } from "@/components/performance";
@@ -22,9 +23,7 @@ export default async function Section({params}:{params:Promise<{section:string}>
       <section className="panel"><h2>Données et confidentialité</h2><p>Les favoris et le thème sont conservés localement dans votre navigateur. Les estimations sont publiques et ne nécessitent pas de compte.</p></section>
       <section className="panel"><h2>Limites des estimations</h2><p>Les probabilités sont indicatives, peuvent être imprécises et ne garantissent aucun résultat. Les cotes ne sont pas inventées lorsqu’aucune source fiable ne les fournit.</p></section>
     </div></>;
-  if(section==="sources") return <><Heading kicker="Transparence" title="Sources de données" description="État de la dernière collecte et attribution des données utilisées."/>
-    <div className="panel">{data.providers.map(p=><div className="source-row" key={p.id}><strong><a className="text-link" href={p.url} target="_blank" rel="noreferrer">{p.name} ↗</a></strong><span className="pill">{{ok:"Disponible",limited:"Quota atteint",error:"Indisponible",disabled:"Non configurée"}[p.state]}</span><p>{p.detail}</p><p>{p.count} lignes reçues · {new Date(p.checkedAt).toLocaleString("fr-FR",{timeZone:"Africa/Porto-Novo"})}</p></div>)}</div>
-    <section style={{marginTop:20}}><SectionTitle title="Modèles statistiques"/><div className="panel"><h3>Poisson et Elo</h3><p className="muted">Les modèles utilisent les résultats passés. Les sources de résultats et les modèles sont présentés séparément sur chaque fiche.</p></div></section></>;
+  if(section==="sources") return <><Heading kicker="Transparence" title="Sources de données" description="Supervision des fournisseurs, fraîcheur des collectes, couverture sportive et pronostics externes."/><SourcesDashboard providers={data.providers} tips={data.externalTips??[]} events={data.events} updatedAt={data.updatedAt}/></>;
   if(section==="a-propos") return <><Heading kicker="Méthode" title="Comment ça marche" description="MONEY propose des estimations statistiques gratuites et indépendantes."/>
     <div className="stack"><section className="panel"><h2>De la donnée à l’estimation</h2><p>Les résultats publics alimentent un modèle de buts et un classement Elo. Les modèles sont combinés pour estimer les issues. La confiance reflète la quantité de résultats disponibles et leur accord.</p></section>
     <section className="panel"><h2>Lire les probabilités</h2><p>Une probabilité de 60 % correspond à une estimation sur des événements comparables. Le score de confiance mesure la solidité des données. Les estimations de secours ont une confiance faible lorsque l’historique est limité.</p></section>
