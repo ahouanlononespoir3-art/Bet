@@ -1,4 +1,4 @@
-"""Authorized 1xBet sports feed importer for fixtures and normalized decimal odds."""
+"""Public 1xBet fixture and decimal-odds importer for scheduled refresh runs."""
 from __future__ import annotations
 
 import datetime as dt
