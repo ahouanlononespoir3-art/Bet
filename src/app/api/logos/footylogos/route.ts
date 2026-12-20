@@ -2,6 +2,12 @@ import { NextResponse } from "next/server";
 
 export const revalidate = 86400;
 const INDEX_URL = "https://www.footylogos.com/data/crests/index.json";
+const SPORTS_DB_URL = "https://www.thesportsdb.com/api/v1/json/3/searchteams.php";
+const SPORT_NAMES: Record<string, string[]> = {
+  football: ["soccer"], basketball: ["basketball"], tennis: ["tennis"], baseball: ["baseball"],
+  hockey: ["ice hockey"], "american-football": ["american football"],
+  "australian-football": ["australian rules football"], rugby: ["rugby"],
+};
 type JsonRecord = Record<string, unknown>;
 
 function textValues(value: unknown): string[] {
@@ -48,10 +54,34 @@ function sourceUrl(record: JsonRecord): string | null {
   try { return new URL(raw, "https://www.footylogos.com").toString(); } catch { return null; }
 }
 
+async function sportsDbLogo(team: string, competition: string, sport: string) {
+  const allowedSports = SPORT_NAMES[sport] ?? [];
+  if (!allowedSports.length) return null;
+  try {
+    const url = new URL(SPORTS_DB_URL);
+    url.searchParams.set("t", team);
+    const response = await fetch(url, { next: { revalidate: 86400 }, headers: { Accept: "application/json" }, signal: AbortSignal.timeout(5000) });
+    if (!response.ok) return null;
+    const payload = await response.json() as { teams?: JsonRecord[] | null };
+    const target = normalize(team);
+    const comp = normalize(competition);
+    const candidates = (payload.teams ?? []).flatMap(record => {
+      const name = typeof record.strTeam === "string" ? record.strTeam : "";
+      const badge = typeof record.strBadge === "string" ? record.strBadge : typeof record.strTeamBadge === "string" ? record.strTeamBadge : "";
+      const recordSport = normalize(typeof record.strSport === "string" ? record.strSport : "");
+      const recordLeague = normalize(typeof record.strLeague === "string" ? record.strLeague : "");
+      if (!name || !badge || normalize(name) !== target || !allowedSports.includes(recordSport)) return [];
+      return [{ name, badge, score: comp && recordLeague.includes(comp) ? 2 : 1 }];
+    }).sort((a, b) => b.score - a.score);
+    if (!candidates.length || (candidates[1] && candidates[1].score === candidates[0].score && candidates[1].badge !== candidates[0].badge)) return null;
+    return { name: candidates[0].name, url: candidates[0].badge, source: "TheSportsDB" };
+  } catch { return null; }
+}
+
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const team = (params.get("team") ?? "").slice(0, 100);
-  const competition = (params.get("competition") ?? "").slice(0, 100);
+  const competition = (params.get("competition") ?? "").slice(0, 100);\n  const sport = (params.get("sport") ?? "football").slice(0, 40);
   if (!team.trim()) return NextResponse.json({ logo: null });
   try {
     const response = await fetch(INDEX_URL, { next: { revalidate: 86400 }, headers: { Accept: "application/json" } });
@@ -76,7 +106,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ logo: null });
     }
     const url = assetUrl(best.record);
-    if (!url) return NextResponse.json({ logo: null });
+    if (!url) { const logo = await sportsDbLogo(team, competition, sport); return NextResponse.json({ logo }); }
     return NextResponse.json({ logo: { name: best.name || team, url, source: sourceUrl(best.record) } });
   } catch {
     return NextResponse.json({ logo: null, unavailable: true }, { status: 200 });

@@ -17,7 +17,7 @@ export function MatchCard({item}:{item:Item}) {
   return <article className="match-card">
     <div className="card-top"><span className="tag">{sports[e.sport].icon} {e.competitionName}</span><FavoriteButton id={e.id}/></div>
     <Link href={"/matches/"+e.id} className="match-link">
-      <div className="match-card-teams"><TeamLogo team={e.home} competition={e.competitionName} size={34}/><h3>{e.home} <span>·</span> {e.away}</h3><TeamLogo team={e.away} competition={e.competitionName} size={34}/></div><p className="date-line"><Icon name="clock"/> {formatDate(e)}</p>
+      <div className="match-card-teams"><TeamLogo team={e.home} competition={e.competitionName} sport={e.sport} size={34}/><h3>{e.home} <span>·</span> {e.away}</h3><TeamLogo team={e.away} competition={e.competitionName} sport={e.sport} size={34}/></div><p className="date-line"><Icon name="clock"/> {formatDate(e)}</p>
       <div className="pick-line"><div><small>Pronostic principal</small><strong>{pick.label}</strong></div><b>{percent(pick.probability)}</b></div>
       <Confidence prediction={p}/>
     </Link>
