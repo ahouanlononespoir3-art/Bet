@@ -3,13 +3,14 @@ import Link from "next/link";
 import { data, upcoming, history } from "@/lib/money/data";
 import { Heading, SectionTitle } from "@/components/money-ui";
 import { EventList } from "@/components/event-list";
+import { FavoriteEntities } from "@/components/favorite-entities";
 import { HistoryTable, Performance } from "@/components/performance";
 import { CombinationLab } from "@/components/combination-lab";
 import { NotificationSettings } from "@/components/match-notifications";
 export const dynamic="force-dynamic";
 export default async function Section({params}:{params:Promise<{section:string}>}) {
   const {section}=await params, items=upcoming(), past=history(), calendarUpcoming=upcoming(120), favoriteItems=[...calendarUpcoming,...past.filter(x=>!calendarUpcoming.some(i=>i.event.id===x.event.id))];
-  if(section==="analyses"||section==="favoris") return <><Heading kicker="Centre d’analyse" title={section==="favoris"?"Mes favoris":"Analyses"} description={section==="favoris"?"Rencontres enregistrées sur cet appareil.":"Explorez les matchs du jour et du lendemain, filtrez par sport, championnat, marché, confiance ou disponibilité des cotes."}/><p className="analysis-data-freshness">Données chargées : {new Date(data.updatedAt).toLocaleString("fr-FR",{timeZone:"Africa/Porto-Novo"})} · {data.events.length.toLocaleString("fr-FR")} événements au total</p><EventList items={section==="favoris"?favoriteItems:items} mode={section==="favoris"?"favorites":"all"} bookmakerOdds={data.bookmakerOdds??[]}/></>;
+  if(section==="analyses"||section==="favoris") return <><Heading kicker="Centre d’analyse" title={section==="favoris"?"Mes favoris":"Analyses"} description={section==="favoris"?"Rencontres enregistrées sur cet appareil.":"Explorez les matchs du jour et du lendemain, filtrez par sport, championnat, marché, confiance ou disponibilité des cotes."}/><p className="analysis-data-freshness">Données chargées : {new Date(data.updatedAt).toLocaleString("fr-FR",{timeZone:"Africa/Porto-Novo"})} · {data.events.length.toLocaleString("fr-FR")} événements au total</p>{section==="favoris"&&<FavoriteEntities events={data.events}/>}<EventList items={section==="favoris"?favoriteItems:items} mode={section==="favoris"?"favorites":"all"} bookmakerOdds={data.bookmakerOdds??[]}/></>;
   if(section==="historique") return <><Heading kicker="Suivi public" title="Historique" description="Retrouvez tous les matchs terminés depuis le début des données disponibles, sans limite de durée."/><HistoryTable rows={past}/></>;
   if(section==="statistiques") return <><Heading kicker="Performance" title="Statistiques" description="Les taux portent uniquement sur les pronostics principaux réglés."/><Performance rows={past} externalTipCount={data.externalTips?.length??0}/></>;
   if(section==="combines") return <><Heading kicker="Sélections" title="Combinés" description="Jusqu’à dix combinés standards multi-marchés et des objectifs de cote 10, 20 et 30, calculés uniquement avec les cotes 1xBet disponibles."/><CombinationLab items={items} bookmakerOdds={data.bookmakerOdds??[]}/></>;
