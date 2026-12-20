@@ -499,4 +499,4 @@ providers.append(xbet_provider)
 
 external_tips, external_providers = load_external_tips(list(events.values()), STAMP)
 providers.extend(external_providers)
-print(json.dumps({"updatedAt":STAMP,"events":list(events.values()),"forecasts":[],"externalTips":external_tips,"providers":providers,"bookmakerOdds":xbet_odds,"bookmakerFeed":xbet_metadata},ensure_ascii=False))
+print(json.dumps({"updatedAt":STAMP,"events":list(events.values()),"forecasts":[],"externalTips":external_tips,"providers":providers},ensure_ascii=False))
