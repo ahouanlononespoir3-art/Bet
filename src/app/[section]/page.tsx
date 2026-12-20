@@ -1,24 +1,17 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { data, upcoming, history } from "@/lib/money/data";
-import { combinations } from "@/lib/money/engine";
-import { percent } from "@/lib/money/types";
-import { Heading, Empty, SectionTitle } from "@/components/money-ui";
+import { Heading, SectionTitle } from "@/components/money-ui";
 import { EventList } from "@/components/event-list";
 import { HistoryTable, Performance } from "@/components/performance";
+import { CombinationLab } from "@/components/combination-lab";
 export const dynamic="force-dynamic";
 export default async function Section({params}:{params:Promise<{section:string}>}) {
   const {section}=await params, items=upcoming(), past=history();
   if(section==="analyses"||section==="favoris") return <><Heading kicker="Centre d’analyse" title={section==="favoris"?"Mes favoris":"Analyses"} description={section==="favoris"?"Rencontres enregistrées sur cet appareil.":"Explorez les prochaines rencontres et ouvrez une fiche pour consulter les marchés."}/><EventList items={section==="favoris"?[...items,...past.filter(x=>!items.some(i=>i.event.id===x.event.id))]:items} mode={section==="favoris"?"favorites":"all"}/></>;
   if(section==="historique") return <><Heading kicker="Suivi public" title="Historique" description="Prévisions enregistrées avant la rencontre et résultats constatés."/><HistoryTable rows={past}/></>;
   if(section==="statistiques") return <><Heading kicker="Performance" title="Statistiques" description="Les taux portent uniquement sur les pronostics principaux réglés."/><Performance rows={past}/></>;
-  if(section==="combines") {
-    const combos=combinations(items);
-    return <><Heading kicker="Sélections" title="Combinés" description="Associations de rencontres distinctes, classées selon les probabilités estimées."/>
-      <div className="notice">Les sélections peuvent être dépendantes. Aucune cote n’est inventée. Sans cotes vérifiées, les objectifs 10, 20 et 30 restent indisponibles.</div>
-      <section className="stack" style={{marginTop:18}}>{combos.map((legs,i)=><article className="combo-card" key={i}><span className="pill">Combiné {i+1}</span><h3>Deux rencontres</h3><ul>{legs.map(x=><li key={x.event.id}><Link className="text-link" href={"/matches/"+x.event.id}>{x.event.home} — {x.event.away}</Link><br/>{x.prediction.picks[0].label} · {percent(x.prediction.picks[0].probability)}</li>)}</ul><p className="muted">Probabilité indicative sous hypothèse d’indépendance · {percent(legs.reduce((p,x)=>p*x.prediction.picks[0].probability,1))}</p><small className="muted">Cote indisponible</small></article>)}
-      {combos.length<6&&<Empty title="Quota de combinés limité">Il faut davantage de rencontres distinctes pour proposer six associations différentes.</Empty>}</section></>;
-  }
+  if(section==="combines") return <><Heading kicker="Sélections" title="Combinés" description="Simulez des associations de 2, 3 ou 4 rencontres, sans répéter un match."/><CombinationLab items={items}/></>;
   if(section==="parametres") return <><Heading kicker="Préférences" title="Réglages" description="Personnalisez l’affichage de MONEY sur cet appareil."/>
     <div className="stack">
       <section className="panel"><h2>Apparence</h2><p>Utilisez le bouton rond en haut à droite pour basculer entre le thème clair et le thème sombre. Votre choix est conservé sur cet appareil.</p></section>
