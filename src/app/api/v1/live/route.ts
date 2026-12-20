@@ -21,6 +21,7 @@ type SecondaryMatch = {
   id: string; competition: string; home: string; away: string;
   score: [number, number]; status: string; statusLabel: string;
   goalEvents?: { player: string; minute: string }[];
+  startsAt?: string;
 };
 
 function clean(value: unknown) {
@@ -102,8 +103,12 @@ export async function GET() {
   const pariFoot = pariFootHtml?.includes("Matchs en Direct") ? parsePariFootLive(pariFootHtml) as SecondaryMatch[] : [];
   const rue = rueHtml?.includes("Football en direct") ? parseRueDesJoueursLive(rueHtml) as SecondaryMatch[] : [];
   const secondary = [...pariFoot, ...rue];
-  const matches = primary.map((match) => {
-    const confirmations = secondary.filter((item) => sameFixture(match, item));
+  const livePrimary = primary.map((match) => {
+    // Match by exact normalized team pair only when that pair is unique in both feeds.
+    // Without a reliable kickoff timestamp, ambiguous same-name fixtures are never merged.
+    const candidates = secondary.filter((item) => sameFixture(match, item));
+    const primaryDuplicates = primary.filter((item) => sameFixture(match, item)).length;
+    const confirmations = candidates.length === 1 && primaryDuplicates === 1 ? candidates : [];
     const confirmedSources = confirmations.filter((item) => {
       const score = orientedScore(match, item);
       return score[0] === match.score[0] && score[1] === match.score[1];
@@ -118,26 +123,31 @@ export async function GET() {
         ...confirmedSources.map((item) => ({name: pariFoot.includes(item) ? "PariFoot" : "RueDesJoueurs", url: pariFoot.includes(item) ? PARIFOOT_LIVE_URL : RUE_DES_JOUEURS_LIVE_URL})),
       ],
       ...(disagreements.length ? { scoreConflict: true } : {}),
+      goalEvents: [...new Map([
+        ...match.goalEvents,
+        ...confirmations.flatMap((item) => item.goalEvents ?? []).map((goal) => ({...goal})),
+      ].map((goal) => [`${normalize(goal.player)}-${goal.minute}`, goal])).values()],
     };
   });
-  // Secondary feeds are fallback-only when the primary provider cannot be read.
-  const fallback = primary.length === 0 && oneXbetRows === null
-    ? secondary.filter((item) => item.status !== "finished").map((item) => ({
+  const secondaryRows = secondary.map((item) => ({
         ...item, sourceId: item.id, eventSources: [pariFoot.includes(item) ? "parifoot-live" : "ruedesjoueurs-live"],
         sourceLinks: [{name: pariFoot.includes(item) ? "PariFoot" : "RueDesJoueurs", url: pariFoot.includes(item) ? PARIFOOT_LIVE_URL : RUE_DES_JOUEURS_LIVE_URL}],
         detailAvailable: false,
-      }))
-    : [];
+      }));
+  // Keep finished fixtures visible in their own tab, without treating them as live.
+  const finishedRows = secondaryRows.filter((item) => item.status === "finished");
+  const fallback = primary.length === 0 ? secondaryRows : [];
+  const matches = [...(primary.length ? livePrimary : fallback), ...(primary.length ? finishedRows : [])];
   const sources = [
     ...(oneXbetRows !== null ? [{name:"1xBet",url:"https://1xbet.bj/fr",role:"principale"}] : []),
-    ...(pariFootHtml ? [{name:"PariFoot",url:PARIFOOT_LIVE_URL,role:"vérification"}] : []),
-    ...(rueHtml ? [{name:"RueDesJoueurs",url:RUE_DES_JOUEURS_LIVE_URL,role:"vérification"}] : []),
+    ...(pariFoot.length ? [{name:"PariFoot",url:PARIFOOT_LIVE_URL,role:"vérification"}] : []),
+    ...(rue.length ? [{name:"RueDesJoueurs",url:RUE_DES_JOUEURS_LIVE_URL,role:"vérification"}] : []),
   ];
   return NextResponse.json({
     source: sources.map((item) => item.name).join(" + "),
     sourceUrl: "https://1xbet.bj/fr", sources,
-    updatedAt: new Date().toISOString(), refreshSeconds: 15,
+    updatedAt: new Date().toISOString(), refreshSeconds: 30,
     primaryAvailable: oneXbetRows !== null,
-    matches: primary.length ? matches : fallback,
-  }, {headers: {"Cache-Control":"public, s-maxage=12, stale-while-revalidate=15"}});
+    matches,
+  }, {headers: {"Cache-Control":"public, s-maxage=10, stale-while-revalidate=20"}});
 }
