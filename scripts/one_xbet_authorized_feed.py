@@ -17,7 +17,7 @@ DEFAULT_FEED_URL = (
 LIVE_FEED_URL = os.getenv("ONE_XBET_FEED_URL", DEFAULT_FEED_URL)
 PREMATCH_DEFAULT_URL = DEFAULT_FEED_URL.replace("/main-live-feed/", "/main-line-feed/").replace("count=20", "count=500")
 PREMATCH_FEED_URL = os.getenv("ONE_XBET_PREMATCH_FEED_URL", PREMATCH_DEFAULT_URL)
-FEED_MAX_EVENTS = max(1, min(20, int(os.getenv("ONE_XBET_FEED_COUNT", "20"))))
+FEED_MAX_EVENTS = max(1, min(100, int(os.getenv("ONE_XBET_FEED_COUNT", "50"))))
 USER_AGENT = "MONEY-authorized-fixture-feed/1.0 (+https://money-sportpredict.vercel.app)"
 MAX_BYTES = 8 * 1024 * 1024
 SPORTS = {

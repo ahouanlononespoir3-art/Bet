@@ -80,7 +80,7 @@ class AuthorizedOneXBetFeedTests(unittest.TestCase):
 
     def test_feed_limit_is_capped_at_twenty(self):
         url = _feed_url("https://1xbet.bj/service-api/main-live-feed/v3/games1x2?count=500&lng=fr")
-        self.assertIn("count=20", url)
+        self.assertIn("count=50", url)
         self.assertIn("lng=fr", url)
 
     def test_multiple_sports(self):
