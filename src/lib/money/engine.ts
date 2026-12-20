@@ -145,7 +145,9 @@ export function settle(event: MoneyEvent, pick: Pick): "win" | "loss" | "pending
   }
   if(pick.market==="handicap") {
     const line=event.sport==="basketball"?5.5:event.sport==="baseball"?1.5:event.sport==="hockey"?1.5:event.sport==="australian-football"?12.5:event.sport==="rugby"?5.5:event.sport==="volleyball"?1.5:event.sport==="table-tennis"?1.5:event.sport==="handball"?4.5:3.5;
-    win=pick.selection==="home"?h-a>line:a-h>=line;
+    // The model's home selection means home -line; away means away +line.
+    // With half-point lines there is no push: compare the adjusted away score directly.
+    win=pick.selection==="home"?h>a+line:pick.selection==="away"?a+line>h:false;
   }
   return win?"win":"loss";
 }

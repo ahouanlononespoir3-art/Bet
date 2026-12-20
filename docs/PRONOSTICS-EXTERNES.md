@@ -1,16 +1,18 @@
 # Pronostics externes dans MONEY
 
-MONEY peut agréger les pronostics structurés de tipsters et de sites externes, en plus de ses modèles Poisson/Elo. Un calendrier ou un score publié par un fournisseur n'est jamais présenté comme un pronostic.
+MONEY peut afficher des pronostics provenant de sources tierces lorsqu'ils sont fournis sous forme de JSON structuré. Un calendrier, un score ou une cote ne sont jamais interprétés comme un pronostic.
 
-## Sources acceptées
+## 1. Import manuel
 
-- Import manuel dans `data/external-tips.json`.
-- Jusqu'à cinq flux JSON externes configurés dans le secret GitHub Actions `MONEY_TIPS_JSON_URLS` (URLs séparées par des virgules).
-- Pondération facultative par source avec `MONEY_TIP_SOURCE_WEIGHTS`, au format JSON, par exemple `{"Tipster Alpha":1.2,"Site Beta":0.8}`. La pondération est bornée entre 0,1 et 2 et ne supprime jamais une source.
+Le fichier `data/external-tips.json` est lu à chaque collecte. Ajoutez-y uniquement des pronostics réels que vous avez le droit de réutiliser. Le fichier livré dans le dépôt est volontairement vide : aucune sélection tierce n'est inventée.
 
-Le flux doit exposer soit un tableau JSON, soit un objet contenant `tips`. Chaque pronostic contient au minimum `sport`, `home`, `away`, `startsAt` (date ISO avec fuseau), `selection` et `market`. Champs optionnels : `source`, `label`, `probability` (0–1 ou 0–100), `publishedAt`, `url`, `weight`.
+## 2. Flux JSON publics
 
-Exemple :
+Le collecteur accepte jusqu'à cinq URL HTTPS, séparées par des virgules, dans la variable GitHub Actions `MONEY_TIPS_JSON_URLS` (Settings → Secrets and variables → Actions → Variables).
+
+Pondérations facultatives par source : `MONEY_TIP_SOURCE_WEIGHTS`, sous forme de JSON, par exemple `{"Tipster A":1.2,"Site B":0.8}`. Les poids sont bornés entre 0,1 et 2 ; aucune source n'est exclue automatiquement.
+
+## 3. Format attendu
 
 ```json
 {
@@ -20,28 +22,34 @@ Exemple :
       "home": "Arsenal",
       "away": "Chelsea",
       "startsAt": "2027-01-10T16:30:00Z",
-      "market": "1x2",
+      "source": "Nom de la source",
+      "market": "result",
       "selection": "home",
       "label": "Victoire Arsenal",
       "probability": 0.62,
-      "source": "Tipster Alpha",
-      "publishedAt": "2027-01-09T18:00:00Z",
-      "url": "https://example.org/pronostic/123"
+      "publishedAt": "2027-01-10T09:00:00Z",
+      "url": "https://example.com/prediction/123",
+      "weight": 1
     }
   ]
 }
 ```
 
-## Appariement et intégrité
+Un flux peut aussi être directement un tableau JSON. Chaque pronostic doit contenir le sport, les deux équipes, l'heure ISO avec fuseau, le marché et la sélection. Une probabilité peut être exprimée entre 0 et 1 ou en pourcentage.
 
-- Correspondance sport + deux équipes + coup d'envoi à moins de 12 heures.
-- Les équipes sont comparées sans tenir compte des accents, des suffixes de club et des petites différences d'écriture.
-- Une inversion domicile/extérieur est reconnue et corrigée pour les marchés 1X2.
+## 4. Appariement et intégrité
+
+- Le sport doit correspondre exactement et le coup d'envoi doit être à moins de 12 heures.
+- Les noms sont normalisés ; l'inversion domicile/extérieur est reconnue et corrigée pour les marchés 1X2.
 - Les correspondances ambiguës ou incomplètes sont ignorées, jamais attribuées au hasard.
-- Les marchés externes non-1X2 sont conservés et affichés sur la fiche match; seuls les pronostics 1X2 sont agrégés dans le vote du modèle.
-- Une probabilité externe manquante reste inconnue. MONEY ne fabrique ni probabilité, ni cote.
-- La date de publication, le nom de la source et son lien sont conservés lorsqu'ils sont fournis.
+- Seuls les pronostics 1X2 sont agrégés au vote du modèle. Les autres marchés sont affichés séparément sur la fiche du match.
+- Une probabilité externe absente reste inconnue. MONEY ne fabrique ni pronostic, ni probabilité, ni cote.
+- Les URL sources sont conservées uniquement lorsqu'elles utilisent HTTPS.
 
-## Telegram et sites web
+## 5. Limites et actualisation
 
-Pour un canal Telegram public ou un site qui ne fournit pas de flux JSON, il faut un adaptateur autorisé qui transforme ses pronostics en ce format JSON. Ne pas contourner les restrictions d'accès ni scraper un site qui l'interdit. Les identifiants et jetons privés ne doivent jamais être enregistrés dans le dépôt.
+- Les flux sont récupérés lors de la prochaine collecte automatique (toutes les six heures) ou lors d'un lancement manuel du workflow.
+- Le collecteur ne se connecte pas à un compte Telegram ou bookmaker.
+- Les pages web non structurées ne sont pas aspirées automatiquement. Un flux Telegram doit être exporté ou converti vers ce format avec l'autorisation de sa source.
+- Une URL publique HTTPS est nécessaire ; aucun identifiant privé ne doit être commité dans le dépôt.
+- Les sources, leur état et la date de dernière collecte sont visibles dans l'onglet Sources.

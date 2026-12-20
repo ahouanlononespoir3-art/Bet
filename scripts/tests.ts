@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { analyze, combinations, learnedWeights, settle } from "../src/lib/money/engine";
-import type { MoneyEvent, Prediction } from "../src/lib/money/types";
+import type { MoneyEvent, Pick, Prediction } from "../src/lib/money/types";
 import { parseCsv } from "../src/lib/money/csv";
 const football=(id:string,home:string,away:string,date:string,score?:[number,number]):MoneyEvent=>({
   id,sport:"football",competition:"test",competitionName:"Test",home,away,startsAt:date+"T15:00:00Z",timeKnown:true,
@@ -64,4 +64,13 @@ assert.deepEqual(learnedWeights(history,[prediction],"football",now),{},"Unsettl
 const csv=parseCsv("sport,competition,home,away,startsAt,status,homeScore,awayScore\nfootball,Premier League,Arsenal FC,Leeds United FC,2027-01-10T15:00:00Z,scheduled,,");
 assert.equal(csv.length,1);assert.equal(csv[0].competition,"epl");assert(csv[0].sources.includes("csv-import"));
 assert.throws(()=>parseCsv("sport,home\nfootball,Arsenal"),/manquantes/);
+// Handicap settlement must respect the sign of the selected side's handicap.
+const basketball={...event,id:"basketball-settle",sport:"basketball" as const,competition:"nba",competitionName:"NBA",home:"Home",away:"Away"};
+const homeMinus:Pick={market:"handicap",selection:"home",label:"Home -5.5",probability:.6};
+const awayPlus:Pick={market:"handicap",selection:"away",label:"Away +5.5",probability:.6};
+assert.equal(settle({...basketball,status:"finished",score:[106,100]},homeMinus),"win","Home -5.5 should win when home leads by six.");
+assert.equal(settle({...basketball,status:"finished",score:[106,100]},awayPlus),"loss","Away +5.5 should lose when home leads by six.");
+assert.equal(settle({...basketball,status:"finished",score:[100,106]},homeMinus),"loss","Home -5.5 should lose when away wins.");
+assert.equal(settle({...basketball,status:"finished",score:[100,106]},awayPlus),"win","Away +5.5 should win when away wins.");
+assert.equal(settle({...basketball,status:"finished",score:[104,100]},awayPlus),"win","Away +5.5 should cover when home wins by fewer than 5.5.");
 console.log("MONEY engine tests passed.");
