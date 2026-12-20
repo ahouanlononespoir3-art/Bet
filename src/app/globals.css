@@ -8,3 +8,35 @@
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
 
 .logout-button{border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--muted);padding:7px 10px;font-size:12px}.logout-button:hover{color:var(--accent);border-color:var(--accent)}
+
+/* Mobile usability refinements */
+@media(max-width:800px){
+  .bottom-nav{overflow-x:auto;justify-content:flex-start;gap:2px;padding-left:6px;padding-right:6px;scrollbar-width:none}
+  .bottom-nav::-webkit-scrollbar{display:none}
+  .bottom-nav a{flex:1 0 54px;min-width:54px;padding:2px 1px}
+  .content{padding-bottom:26px}
+}
+@media(max-width:520px){
+  .page-heading{margin-bottom:18px}
+  .lead{font-size:13px}
+  .metrics>div{min-width:0}
+  .metrics small{overflow-wrap:anywhere}
+  .match-card,.panel,.combo-card{min-width:0}
+  .live-teams{gap:6px;margin:16px 0 10px}
+  .live-teams strong{font-size:13px;overflow-wrap:anywhere;word-break:normal;min-width:0}
+  .live-result{font-size:22px}
+  .live-match{padding:12px}
+  .live-match-meta{align-items:flex-start;font-size:11px}
+  .live-filter{width:100%;justify-content:space-between}
+  .live-filter select{max-width:65%;min-width:0}
+  .filters input,.filters select{width:100%;min-width:0}
+  .market-row{align-items:flex-start}
+  .market-row>span:first-child{min-width:0;overflow-wrap:anywhere}
+  .combo-card{padding:15px}
+}
+@media(max-width:360px){
+  .content{padding-left:12px;padding-right:12px}
+  .bottom-nav a{font-size:9px;flex-basis:50px}
+  .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .metrics strong{font-size:18px}
+}
