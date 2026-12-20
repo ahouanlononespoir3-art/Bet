@@ -7,126 +7,136 @@ import { percent } from "@/lib/money/types";
 
 type Item = {event:MoneyEvent; prediction:Prediction};
 type PreparedItem = Item & {pick:Pick; quote?:BookmakerOdd};
+type Combo = {items:PreparedItem[]; probability:number; odds:number|null; score:number};
 
-function latestResultQuote(event:MoneyEvent, pick:Pick, odds:BookmakerOdd[]) {
-  if (pick.market !== "result") return undefined;
-  const selectionId = pick.selection === "home" ? "1" : pick.selection === "draw" ? "2" : pick.selection === "away" ? "3" : "";
-  if (!selectionId) return undefined;
-  return odds
-    .filter(odd => odd.eventId === event.id && odd.marketId === "1" &&
-      odd.selectionId === selectionId && !/suspend|closed|inactive/i.test(odd.status))
-    .sort((a,b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))[0];
-}
+const clean=(value:string)=>value.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
 
-function prepare(items:Item[], odds:BookmakerOdd[]):PreparedItem[] {
-  return items.flatMap(item => {
-    const resultPick = item.prediction.picks.find(pick => pick.market === "result");
-    const quote = resultPick ? latestResultQuote(item.event, resultPick, odds) : undefined;
-    const pick = quote && resultPick ? resultPick : item.prediction.picks[0];
-    return pick ? [{...item, pick, quote}] : [];
+function quoteFor(event:MoneyEvent,pick:Pick,odds:BookmakerOdd[]) {
+  const active=odds.filter(o=>o.eventId===event.id&&!/suspend|closed|inactive/i.test(o.status)&&Number.isFinite(o.odds)&&o.odds>1);
+  if(pick.market==="result"){
+    const id=pick.selection==="home"?"1":pick.selection==="draw"?"2":pick.selection==="away"?"3":"";
+    return active.filter(o=>o.marketId==="1"&&o.selectionId===id).sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt))[0];
+  }
+  // Other markets are matched only when both the market and selection are explicitly recognizable.
+  const marketTerms:Record<string,string[]>={double:["double chance","1x","12","x2"],total25:["over under 2.5","total goals","total buts"],btts:["both teams to score","les deux equipes marquent","btts"],total:["total","over under"],handicap:["handicap","spread"]};
+  const wanted=clean(pick.label);
+  const candidates=active.filter(o=>{
+    const market=clean(o.market),selection=clean(o.selection);
+    const known=(marketTerms[pick.market]??[]).some(term=>market.includes(clean(term)));
+    let exactSelection=selection===wanted||wanted.includes(selection)||selection.includes(wanted);
+    if(pick.selection==="over") exactSelection=/\b(over|more|plus)\b/.test(selection)||selection.startsWith("+");
+    if(pick.selection==="under") exactSelection=/\b(under|less|moins)\b/.test(selection)||selection.startsWith("-");
+    if(pick.selection==="yes") exactSelection=/\b(yes|oui)\b/.test(selection);
+    if(pick.selection==="no") exactSelection=/\b(no|non)\b/.test(selection);
+    if(pick.market==="double") {
+      const aliases:Record<string,string[]>={"home-draw":["1x","home or draw"],"draw-away":["x2","draw or away"],"home-away":["12","no draw"]};
+      exactSelection=(aliases[pick.selection]??[]).some(alias=>selection.includes(clean(alias)));
+    }
+    if(pick.market==="handicap") exactSelection=selection.includes(clean(pick.selection==="home"?event.home:event.away));
+    return known&&exactSelection;
   });
+  return candidates.sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt))[0];
 }
 
-function combinedProbability(items:PreparedItem[]) {
-  return items.reduce((value,item)=>value*item.pick.probability,1);
+function prepare(items:Item[],odds:BookmakerOdd[]):PreparedItem[] {
+  return items.flatMap(item=>item.prediction.picks
+    .filter(p=>Number.isFinite(p.probability)&&p.probability>0&&p.probability<1)
+    .map(pick=>({...item,pick,quote:quoteFor(item.event,pick,odds)})));
+}
+const combinedProbability=(items:PreparedItem[])=>items.reduce((v,item)=>v*item.pick.probability,1);
+const combinedOdds=(items:PreparedItem[])=>items.length&&items.every(x=>x.quote)?items.reduce((v,x)=>v*(x.quote?.odds??1),1):null;
+
+function rankCombo(items:PreparedItem[]):Combo {
+  const probability=combinedProbability(items),odds=combinedOdds(items);
+  const quality=items.reduce((n,x)=>n+x.prediction.confidence/100,0)/items.length;
+  return {items,probability,odds,score:probability*(.8+quality*.2)};
 }
 
-function combinedOdds(items:PreparedItem[]) {
-  if (!items.length || items.some(item=>!item.quote)) return null;
-  return items.reduce((value,item)=>value*(item.quote?.odds??1),1);
-}
-
-function build(items:PreparedItem[],legs:number,mode:string) {
-  const sorted=[...items].sort((a,b)=>a.pick.probability-b.pick.probability);
-  const ordered=mode==="prudent"?sorted.reverse():mode==="risque"?sorted:
-    sorted.sort((a,b)=>Math.abs(.65-a.pick.probability)-Math.abs(.65-b.pick.probability));
-  const output:PreparedItem[][]=[];
+function build(items:PreparedItem[],legs:number,mode:string,limit=12):Combo[] {
+  const groups=new Map<string,PreparedItem[]>();
+  for(const item of items){const list=groups.get(item.event.id)??[];list.push(item);groups.set(item.event.id,list);}
+  const events=[...groups.values()].map(list=>list.sort((a,b)=>b.pick.probability-a.pick.probability).slice(0,3))
+    .sort((a,b)=>b[0].pick.probability-a[0].pick.probability).slice(0,40);
+  const candidates:Combo[]=[];
   const walk=(start:number,current:PreparedItem[])=>{
-    if(output.length>=12)return;
-    if(current.length===legs){output.push(current);return;}
-    for(let i=start;i<ordered.length;i++){walk(i+1,[...current,ordered[i]]);if(output.length>=12)return;}
+    if(candidates.length>=10000)return;
+    if(current.length===legs){candidates.push(rankCombo(current));return;}
+    for(let i=start;i<events.length&&candidates.length<10000;i++){
+      for(const option of events[i])walk(i+1,[...current,option]);
+    }
   };
   walk(0,[]);
-  return output.sort((a,b)=>combinedProbability(b)-combinedProbability(a));
+  const score=(c:Combo)=>{
+    if(mode==="risque")return c.odds??(1/c.probability);
+    if(mode==="equilibre")return Math.abs(c.probability-Math.pow(.65,legs))*-1+c.score*.1;
+    return c.score;
+  };
+  candidates.sort((a,b)=>score(b)-score(a));
+  const seen=new Set<string>(),result:Combo[]=[];
+  for(const c of candidates){
+    const key=c.items.map(x=>x.event.id+":"+x.pick.market+":"+x.pick.selection).sort().join("|");
+    if(seen.has(key))continue;
+    seen.add(key);result.push(c);if(result.length>=limit)break;
+  }
+  return result;
 }
 
-type TargetCombo = {items:PreparedItem[];odds:number;probability:number;score:number};
-
-function targetCombo(items:PreparedItem[],target:number):TargetCombo|null {
-  const quoted=items.filter(item=>item.quote);
-  const byProbability=[...quoted].sort((a,b)=>b.pick.probability-a.pick.probability).slice(0,24);
-  const byOdds=[...quoted].sort((a,b)=>(b.quote?.odds??0)-(a.quote?.odds??0)).slice(0,16);
-  const pool=[...new Map([...byProbability,...byOdds].map(item=>[item.event.id,item])).values()].slice(0,40);
-  const best:{current:TargetCombo|null}={current:null};
+function targetCombo(items:PreparedItem[],target:number):Combo|null {
+  const quoted=items.filter(x=>x.quote).sort((a,b)=>b.pick.probability-a.pick.probability).slice(0,48);
+  const best:{combo:Combo|null;distance:number}={combo:null,distance:Infinity};
   const walk=(start:number,current:PreparedItem[],odds:number)=>{
     if(current.length>=2){
       const ratio=odds/target;
-      if(ratio>=.75&&ratio<=1.35){
-        const probability=combinedProbability(current);
-        const score=Math.abs(Math.log(ratio))+(ratio<1?.35:0);
-        if(!best.current||score<best.current.score||(Math.abs(score-best.current.score)<1e-9&&probability>best.current.probability)){
-          best.current={items:current,odds,probability,score};
-        }
+      if(ratio>=.8&&ratio<=1.25){
+        const combo=rankCombo(current),distance=Math.abs(Math.log(ratio));
+        if(distance<best.distance||(Math.abs(distance-best.distance)<1e-9&&combo.score>(best.combo?.score??0))){best.combo=combo;best.distance=distance;}
       }
     }
     if(current.length===4)return;
-    for(let i=start;i<pool.length;i++){
-      walk(i+1,[...current,pool[i]],odds*(pool[i].quote?.odds??1));
+    for(let i=start;i<quoted.length;i++){
+      if(current.some(x=>x.event.id===quoted[i].event.id))continue;
+      const next=odds*(quoted[i].quote?.odds??1);
+      if(next<=target*1.25)walk(i+1,[...current,quoted[i]],next);
     }
   };
-  walk(0,[],1);
-  return best.current;
+  walk(0,[],1);return best.combo;
 }
 
-function ComboCard({items,title,target}:{items:PreparedItem[];title:string;target?:number}) {
-  const probability=combinedProbability(items);
-  const odds=combinedOdds(items);
-  const coverage=items.filter(item=>item.quote).length;
-  return <article className="combo-card">
-    <div className="market-row"><span className="pill">{title}</span><strong>{percent(probability)}</strong></div>
-    <ul style={{paddingLeft:20,margin:"12px 0"}}>
-      {items.map(item=><li key={item.event.id} style={{marginBottom:8}}>
-        <Link className="text-link" href={"/matches/"+item.event.id}>{item.event.home} — {item.event.away}</Link><br/>
-        <span className="muted">{item.pick.label} · {percent(item.pick.probability)}</span>
-        <br/><small className="muted">{item.quote ? "Cote 1xBet : "+item.quote.odds.toFixed(2) : "Cote 1xBet indisponible"}</small>
-      </li>)}
-    </ul>
-    <div className="market-row"><span>Cote cumulée 1xBet</span><strong>{odds ? odds.toFixed(2) : "Disponible pour "+coverage+"/"+items.length}</strong></div>
-    {target!==undefined?<small className="muted">Objectif {target.toFixed(0)} · cote réelle indicative {odds?.toFixed(2)??"non calculable"}.</small>:null}
+function ComboCard({combo,title,target}:{combo:Combo;title:string;target?:number}) {
+  const {items,probability,odds}=combo;
+  return <article className="combo-card combo-card-v2">
+    <div className="combo-card-head"><span className="pill">{title}</span><div className="combo-card-metrics"><strong>{percent(probability)}</strong><small>probabilité indicative</small></div></div>
+    <div className="combo-leg-list">{items.map(item=><div className="combo-leg" key={item.event.id}>
+      <div className="combo-leg-main"><Link className="text-link" href={"/matches/"+item.event.id}>{item.event.home} — {item.event.away}</Link><span className="muted">{item.event.competitionName} · {new Date(item.event.startsAt).toLocaleString("fr-FR",{timeZone:"Africa/Porto-Novo",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"})}</span><strong>{item.pick.label}</strong><small>{item.pick.market.toUpperCase()} · {percent(item.pick.probability)} · confiance {percent(item.prediction.confidence/100)}</small></div>
+      <div className="combo-leg-odd">{item.quote?<><b>{item.quote.odds.toFixed(2)}</b><small>1xBet</small></>:<small>Cote<br/>indisponible</small>}</div>
+    </div>)}</div>
+    <div className="combo-total"><span>{items.length} matchs distincts</span><strong>{odds?odds.toFixed(2):"Cote incomplète"}</strong></div>
+    {target!==undefined?<small className="muted">Objectif {target} · cote réelle {odds?.toFixed(2)??"non calculable"}.</small>:null}
   </article>;
 }
 
 export function CombinationLab({items,bookmakerOdds=[]}:{items:Item[];bookmakerOdds?:BookmakerOdd[]}) {
   const [legs,setLegs]=useState("2"),[mode,setMode]=useState("prudent");
   const prepared=useMemo(()=>prepare(items,bookmakerOdds),[items,bookmakerOdds]);
-  const combos=useMemo(()=>build(prepared,Number(legs),mode),[prepared,legs,mode]);
-  const normalCombos=useMemo(()=>build(prepared,2,"prudent").slice(0,6),[prepared]);
+  const normalCombos=useMemo(()=>build(prepared,2,"prudent",10),[prepared]);
+  const combos=useMemo(()=>build(prepared,Number(legs),mode,12),[prepared,legs,mode]);
   const targets=useMemo(()=>[10,20,30].map(target=>({target,result:targetCombo(prepared,target)})),[prepared]);
-
+  const withOdds=prepared.filter(x=>x.quote).length;
+  const distinctEvents=new Set(prepared.map(x=>x.event.id)).size;
   return <div className="stack">
-    <section className="panel">
-      <h2>Combinés standards du jour</h2>
-      <p className="muted" style={{margin:"7px 0 14px"}}>Jusqu’à six combinés de deux matchs distincts, classés par probabilité estimée. Les cotes cumulées sont calculées uniquement lorsque chaque sélection possède une cote 1xBet vérifiée.</p>
-      <div className="market-row"><span>{prepared.length} rencontres · {prepared.filter(item=>item.quote).length} avec cote 1x2</span><span className="pill">{normalCombos.length} combinés</span></div>
+    <section className="panel combo-overview">
+      <div><span className="eyebrow">Générateur intelligent</span><h2>Combinés du jour</h2><p className="muted">MONEY compare les différents marchés de chaque rencontre et construit des combinaisons sans jamais reprendre deux fois le même match.</p></div>
+      <div className="combo-overview-stats"><div><strong>{distinctEvents}</strong><small>rencontres</small></div><div><strong>{prepared.length}</strong><small>sélections analysées</small></div><div><strong>{withOdds}</strong><small>sélections avec cote</small></div></div>
     </section>
-    {normalCombos.length?normalCombos.map((combo,index)=><ComboCard key={combo.map(item=>item.event.id).join("|")} items={combo} title={"Standard "+(index+1)}/>):<div className="empty"><h3>Pas assez de rencontres</h3><p>Les combinés apparaîtront lorsque plusieurs rencontres auront des pronostics.</p></div>}
-
-    <section className="panel">
-      <h2>Objectifs de cote 1xBet</h2>
-      <p className="muted" style={{margin:"7px 0 0"}}>Associations de 2 à 4 matchs, sans répétition d’une même rencontre. Les objectifs sont indicatifs et ne constituent pas un ticket de pari.</p>
-    </section>
-    {targets.map(({target,result})=>result?<ComboCard key={target} items={result.items} title={"Objectif "+target} target={target}/>:<div className="empty" key={target}><h3>Objectif {target} indisponible</h3><p>Pas assez de cotes 1xBet vérifiées pour composer un combiné proche de cette cote.</p></div>)}
-
-    <div className="panel">
-      <h2>Simulateur de combinés</h2>
-      <p className="muted" style={{margin:"7px 0 14px"}}>Composez des sélections de rencontres distinctes. MONEY estime la probabilité indicative en multipliant les probabilités individuelles, sous une hypothèse d’indépendance.</p>
-      <div className="filters">
-        <label>Nombre de matchs <select value={legs} onChange={e=>setLegs(e.target.value)}><option value="2">2 matchs</option><option value="3">3 matchs</option><option value="4">4 matchs</option></select></label>
-        <label>Profil <select value={mode} onChange={e=>setMode(e.target.value)}><option value="prudent">Prudent · probabilités élevées</option><option value="equilibre">Équilibré · autour de 65 %</option><option value="risque">Risque élevé · plus spéculatif</option></select></label>
-      </div>
-      <p className="muted">{prepared.length} rencontres disponibles · maximum 12 simulations affichées</p>
-    </div>
-    {combos.length?combos.map((combo,index)=><ComboCard key={combo.map(item=>item.event.id).join("|")} items={combo} title={"Simulation "+(index+1)}/>):<div className="empty"><h3>Pas assez de rencontres</h3><p>Il faut au moins {legs} matchs avec des pronostics pour lancer cette simulation.</p></div>}
-    <p className="notice">Les probabilités combinées supposent l’indépendance des événements et peuvent surestimer les chances réelles. Les cotes peuvent évoluer avant le coup d’envoi. MONEY ne place aucun pari et ne garantit aucun résultat.</p>
+    <section className="panel"><div className="section-title"><h2>Combinés standards</h2><span className="pill">{normalCombos.length} propositions</span></div><p className="muted">Jusqu’à dix propositions variées, construites à partir des marchés disponibles et classées selon la probabilité estimée et la qualité des données.</p></section>
+    {normalCombos.length?normalCombos.map((combo,i)=><ComboCard key={combo.items.map(x=>x.event.id+ x.pick.market).join("|")} combo={combo} title={"Standard "+(i+1)}/>):<div className="empty"><h3>Pas assez de rencontres</h3><p>Il faut au moins deux rencontres avec des pronostics pour composer des combinés.</p></div>}
+    <section className="panel"><h2>Objectifs de cote 10 · 20 · 30</h2><p className="muted">Le générateur explore les marchés pour rechercher une cote cumulée proche de chaque objectif. Une cote n’est affichée que si elle existe dans les données 1xBet reçues.</p></section>
+    {targets.map(({target,result})=>result?<ComboCard key={target} combo={result} title={"Objectif "+target} target={target}/>:<div className="empty" key={target}><h3>Objectif {target} non disponible</h3><p>Aucune combinaison de 2 à 4 sélections avec des cotes vérifiées ne se situe suffisamment près de cet objectif.</p></div>)}
+    <section className="panel"><h2>Simulateur personnalisé</h2><p className="muted" style={{margin:"7px 0 14px"}}>Choisissez le nombre de rencontres et le profil de sélection. Chaque rencontre ne peut apparaître qu’une seule fois.</p><div className="filters">
+      <label>Nombre de matchs <select value={legs} onChange={e=>setLegs(e.target.value)}><option value="2">2 matchs</option><option value="3">3 matchs</option><option value="4">4 matchs</option></select></label>
+      <label>Profil <select value={mode} onChange={e=>setMode(e.target.value)}><option value="prudent">Prudent · probabilités élevées</option><option value="equilibre">Équilibré · autour de 65 % par sélection</option><option value="risque">Cote plus élevée · plus spéculatif</option></select></label>
+    </div><p className="muted">{combos.length} simulations affichées · {prepared.length} sélections candidates</p></section>
+    {combos.length?combos.map((combo,i)=><ComboCard key={combo.items.map(x=>x.event.id+x.pick.market).join("|")} combo={combo} title={"Simulation "+(i+1)}/>):<div className="empty"><h3>Pas assez de rencontres</h3><p>Il faut au moins {legs} matchs distincts avec des pronostics.</p></div>}
+    <p className="notice">Les probabilités combinées sont le produit des probabilités individuelles et supposent l’indépendance des rencontres. Elles ne sont pas calibrées comme des probabilités de gain garanties. Les cotes évoluent et peuvent être absentes. MONEY ne place aucun pari.</p>
   </div>;
 }

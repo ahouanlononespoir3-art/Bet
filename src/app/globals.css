@@ -175,3 +175,33 @@
 .analysis-method-note{margin:16px 0 5px;color:var(--muted);font-size:11px;line-height:1.6}
 @media(max-width:900px){.analysis-event-row{grid-template-columns:105px minmax(0,1fr) minmax(150px,.65fr)}.analysis-odds-badge{grid-column:2/-1;justify-self:start;margin-top:-5px}}
 @media(max-width:600px){.analysis-day-switch{width:100%}.analysis-day-switch button{flex:1}.analysis-toolbar{padding:10px}.analysis-filters select,.analysis-filters input{width:100%;flex:1 1 100%}.analysis-toggle-row{gap:10px}.analysis-summary{gap:7px}.analysis-summary span{padding-left:7px}.analysis-event-row{grid-template-columns:1fr auto;gap:7px 9px;align-items:start;padding:12px}.analysis-event-time{grid-column:1/-1}.analysis-event-row .row-main{grid-column:1/-1}.analysis-event-row .row-pick{grid-column:1;max-width:100%;text-align:left}.analysis-odds-badge{grid-column:2;grid-row:3;justify-self:end;align-self:center}.list-teams{gap:5px}.list-teams strong{font-size:12px}.analysis-sport-heading h2{font-size:19px}}
+
+
+/* Intelligent combinations */
+.combo-overview{display:grid;grid-template-columns:1fr auto;gap:22px;align-items:center}
+.combo-overview .eyebrow{margin-bottom:5px}
+.combo-overview-stats{display:flex;gap:10px;flex-wrap:wrap}
+.combo-overview-stats>div{min-width:86px;padding:10px 13px;border:1px solid var(--line);border-radius:12px;text-align:center;background:var(--soft)}
+.combo-overview-stats strong,.combo-overview-stats small{display:block}
+.combo-overview-stats strong{font-size:22px;color:var(--accent)}
+.combo-overview-stats small{font-size:11px;color:var(--muted)}
+.combo-card-v2{padding:0;overflow:hidden}
+.combo-card-head{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:16px 19px;background:var(--soft)}
+.combo-card-metrics{text-align:right}
+.combo-card-metrics strong,.combo-card-metrics small{display:block}
+.combo-card-metrics strong{font-size:23px;color:var(--accent)}
+.combo-card-metrics small{font-size:10px;color:var(--muted)}
+.combo-leg-list{padding:0 18px}
+.combo-leg{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px 0;border-bottom:1px solid var(--line)}
+.combo-leg:last-child{border-bottom:0}
+.combo-leg-main{display:grid;gap:3px;min-width:0}
+.combo-leg-main>a{overflow-wrap:anywhere}
+.combo-leg-main>span,.combo-leg-main>small{font-size:11px}
+.combo-leg-main>strong{font-size:14px}
+.combo-leg-odd{min-width:68px;text-align:center;border-left:1px solid var(--line);padding-left:12px}
+.combo-leg-odd b{display:block;font-size:20px;color:var(--accent)}
+.combo-leg-odd small{display:block;color:var(--muted);font-size:10px}
+.combo-total{display:flex;justify-content:space-between;align-items:center;padding:13px 19px;background:var(--bg);border-top:1px solid var(--line);font-size:13px}
+.combo-total strong{font-size:18px;color:var(--accent)}
+@media(max-width:800px){.combo-overview{grid-template-columns:1fr}.combo-overview-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.combo-overview-stats>div{min-width:0;padding:9px 5px}.combo-leg-list{padding:0 13px}.combo-leg{gap:9px}.combo-leg-odd{min-width:57px;padding-left:8px}}
+@media(max-width:420px){.combo-overview-stats small{font-size:9px}.combo-leg-main>strong{font-size:12px}.combo-leg-odd b{font-size:17px}}
