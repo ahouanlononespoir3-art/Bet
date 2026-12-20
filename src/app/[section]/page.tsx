@@ -7,7 +7,7 @@ import { EventList } from "@/components/event-list";
 import { FavoriteEntities } from "@/components/favorite-entities";
 import { HistoryTable, Performance } from "@/components/performance";
 import { CombinationLab } from "@/components/combination-lab";
-import { NotificationSettings } from "@/components/match-notifications";
+import { SettingsPanel } from "@/components/settings-panel";
 export const dynamic="force-dynamic";
 export default async function Section({params}:{params:Promise<{section:string}>}) {
   const {section}=await params, items=upcoming(), past=history(), calendarUpcoming=upcoming(120), favoriteItems=[...calendarUpcoming,...past.filter(x=>!calendarUpcoming.some(i=>i.event.id===x.event.id))];
@@ -15,14 +15,7 @@ export default async function Section({params}:{params:Promise<{section:string}>
   if(section==="historique") return <><Heading kicker="Suivi public" title="Historique" description="Retrouvez tous les matchs terminés depuis le début des données disponibles, sans limite de durée."/><HistoryTable rows={past}/></>;
   if(section==="statistiques") return <><Heading kicker="Performance" title="Statistiques" description="Les taux portent uniquement sur les pronostics principaux réglés."/><Performance rows={past} externalTipCount={data.externalTips?.length??0}/></>;
   if(section==="combines") return <><Heading kicker="Sélections" title="Combinés" description="Jusqu’à dix combinés standards multi-marchés et des objectifs de cote 10, 20 et 30, calculés uniquement avec les cotes 1xBet disponibles."/><CombinationLab items={items} bookmakerOdds={data.bookmakerOdds??[]}/></>;
-  if(section==="parametres") return <><Heading kicker="Préférences" title="Réglages" description="Personnalisez l’affichage de MONEY sur cet appareil."/>
-    <div className="stack">
-      <section className="panel"><h2>Apparence</h2><p>Utilisez le bouton rond en haut à droite pour basculer entre le thème clair et le thème sombre. Votre choix est conservé sur cet appareil.</p></section>
-      <section className="panel"><h2>Installation</h2><p>MONEY peut être installé comme application depuis le menu de votre navigateur lorsque l’option d’installation est disponible.</p></section>
-      <NotificationSettings/>
-      <section className="panel"><h2>Données et confidentialité</h2><p>Les favoris et le thème sont conservés localement dans votre navigateur. Les estimations sont publiques et ne nécessitent pas de compte.</p></section>
-      <section className="panel"><h2>Limites des estimations</h2><p>Les probabilités sont indicatives, peuvent être imprécises et ne garantissent aucun résultat. Les cotes ne sont pas inventées lorsqu’aucune source fiable ne les fournit.</p></section>
-    </div></>;
+  if(section==="parametres") return <><Heading kicker="Préférences" title="Réglages" description="Personnalisez le thème, le confort de lecture, les rappels et les données enregistrées sur cet appareil."/><SettingsPanel/></>;
   if(section==="sources") return <><Heading kicker="Transparence" title="Sources de données" description="Supervision des fournisseurs, fraîcheur des collectes, couverture sportive et pronostics externes."/><SourcesDashboard providers={data.providers} tips={data.externalTips??[]} events={data.events} updatedAt={data.updatedAt}/></>;
   if(section==="a-propos") return <><Heading kicker="Méthode" title="Comment ça marche" description="MONEY propose des estimations statistiques gratuites et indépendantes."/>
     <div className="stack"><section className="panel"><h2>De la donnée à l’estimation</h2><p>Les résultats publics alimentent un modèle de buts et un classement Elo. Les modèles sont combinés pour estimer les issues. La confiance reflète la quantité de résultats disponibles et leur accord.</p></section>

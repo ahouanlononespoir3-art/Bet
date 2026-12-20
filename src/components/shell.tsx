@@ -11,9 +11,25 @@ export function Shell({children}:{children:React.ReactNode}) {
   const [dark,setDark]=useState(false);
   const [favoriteCount,setFavoriteCount]=useState(0);
   useEffect(()=>{const update=()=>setFavoriteCount(getFavorites().length);update();window.addEventListener("money-favorites",update);window.addEventListener("storage",update);return()=>{window.removeEventListener("money-favorites",update);window.removeEventListener("storage",update);};},[]);
-  useEffect(()=>{setDark(localStorage.getItem("money-theme")==="dark");},[]);
-  useEffect(()=>{document.documentElement.dataset.theme=dark?"dark":"light";},[dark]);
-  function toggle(){const next=!dark;setDark(next);localStorage.setItem("money-theme",next?"dark":"light");}
+  useEffect(()=>{
+    const apply=()=>{
+      const mode=localStorage.getItem("money-theme")||"system";
+      const systemDark=window.matchMedia("(prefers-color-scheme: dark)").matches;
+      const resolved=mode==="system"?systemDark:mode==="dark";
+      setDark(resolved);
+      document.documentElement.dataset.theme=resolved?"dark":"light";
+      document.documentElement.dataset.fontSize=localStorage.getItem("money-font-size")||"normal";
+      document.documentElement.dataset.density=localStorage.getItem("money-density")||"comfortable";
+    };
+    apply();
+    const media=window.matchMedia("(prefers-color-scheme: dark)");
+    const onStorage=()=>apply();
+    media.addEventListener("change",apply);
+    window.addEventListener("storage",onStorage);
+    window.addEventListener("money-preferences",onStorage);
+    return()=>{media.removeEventListener("change",apply);window.removeEventListener("storage",onStorage);window.removeEventListener("money-preferences",onStorage);};
+  },[]);
+  function toggle(){const next=!dark;setDark(next);localStorage.setItem("money-theme",next?"dark":"light");document.documentElement.dataset.theme=next?"dark":"light";}
   const active=(href:string)=>href==="/"?path==="/":path===href||path.startsWith(href+"/")||(href==="/calendrier"&&(path.startsWith("/sports/")||path.startsWith("/matches/"))&&path!=="/matches/");
   const title=nav.find(n=>active(n[1]))?.[0]??(path==="/admin"?"Administration":"MONEY");
   return <div className="app-frame"><MatchReminderRunner/>
