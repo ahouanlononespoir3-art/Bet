@@ -8,6 +8,22 @@ function poisson(lambda: number, max = 16) {
   return p;
 }
 function sigmoid(x: number) { return 1/(1+Math.exp(-x)); }
+
+// Sport-specific priors: Elo home advantage and form/Elo blend are deliberately
+// different by sport. Tennis and table tennis use neutral-court Elo by default.
+const SPORT_MODEL_CONFIG: Record<MoneyEvent["sport"], {homeAdvantage:number; formWeight:number; eloWeight:number; confidenceCap:number}> = {
+  football: {homeAdvantage:55, formWeight:.75, eloWeight:.25, confidenceCap:80},
+  basketball: {homeAdvantage:45, formWeight:.60, eloWeight:.40, confidenceCap:75},
+  tennis: {homeAdvantage:0, formWeight:.25, eloWeight:.75, confidenceCap:65},
+  baseball: {homeAdvantage:20, formWeight:.75, eloWeight:.25, confidenceCap:65},
+  hockey: {homeAdvantage:30, formWeight:.70, eloWeight:.30, confidenceCap:70},
+  "american-football": {homeAdvantage:48, formWeight:.60, eloWeight:.40, confidenceCap:70},
+  "australian-football": {homeAdvantage:35, formWeight:.60, eloWeight:.40, confidenceCap:70},
+  rugby: {homeAdvantage:35, formWeight:.60, eloWeight:.40, confidenceCap:70},
+  volleyball: {homeAdvantage:25, formWeight:.45, eloWeight:.55, confidenceCap:65},
+  "table-tennis": {homeAdvantage:0, formWeight:.25, eloWeight:.75, confidenceCap:60},
+  handball: {homeAdvantage:35, formWeight:.60, eloWeight:.40, confidenceCap:70}
+};
 export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] = [], now = new Date(), weights: Record<string,number> = {}): Prediction {
   // Date-only fixtures are treated as starting at midnight to avoid hindsight.
   const cutoff = Math.min(now.getTime(), Date.parse(event.startsAt));
@@ -30,14 +46,15 @@ export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] 
     return [(scored+5*prior)/(weight+5), (conceded+5*prior)/(weight+5)];
   }
   const hs=strength(homeRows,event.home), as=strength(awayRows,event.away);
+  const profile = SPORT_MODEL_CONFIG[event.sport];
   const ratings = new Map<string,number>();
   for (const e of [...past].reverse()) {
     const h=ratings.get(e.home)??1500, a=ratings.get(e.away)??1500;
-    const expected=1/(1+Math.pow(10,(a-h-55)/400));
+    const expected=1/(1+Math.pow(10,(a-h-profile.homeAdvantage)/400));
     const actual=e.score![0]===e.score![1] ? .5 : e.score![0]>e.score![1] ? 1 : 0;
     ratings.set(e.home,h+24*(actual-expected)); ratings.set(e.away,a+24*(expected-actual));
   }
-  const elo=1/(1+Math.pow(10,((ratings.get(event.away)??1500)-(ratings.get(event.home)??1500)-55)/400));
+  const elo=1/(1+Math.pow(10,((ratings.get(event.away)??1500)-(ratings.get(event.home)??1500)-profile.homeAdvantage)/400));
   let h: number, d=0, a: number, over=0, btts=0;
   let modelHome=elo;
   const modelName=event.sport==="football"||event.sport==="baseball"||event.sport==="hockey"?"Poisson":"Forme";
@@ -52,7 +69,7 @@ export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] 
     if (!sports[event.sport].draw) { h+=d*.5; a+=d*.5; d=0; }
     const decisive=1-d;
     modelHome=h;
-    const w1=weights[modelName]??.75, w2=weights.Elo??.25;
+    const w1=weights[modelName]??profile.formWeight, w2=weights.Elo??profile.eloWeight;
     h=(w1*h+w2*elo*decisive)/(w1+w2); a=decisive-h;
   } else {
     const hm=hs[0]-hs[1], am=as[0]-as[1];
@@ -62,7 +79,7 @@ export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] 
     const drawCount=past.filter(e=>e.score![0]===e.score![1]).length;
     d=sports[event.sport].draw?(drawCount+drawPrior*20)/(past.length+20):0;
     modelHome=decisiveHome*(1-d);
-    const w1=weights[modelName]??.55, w2=weights.Elo??.45;
+    const w1=weights[modelName]??profile.formWeight, w2=weights.Elo??profile.eloWeight;
     h=(w1*modelHome+w2*elo*(1-d))/(w1+w2); a=1-d-h;
   }
   const modelSelection=(x:number, draw:number)=>x>=Math.max(draw,1-x-draw)?"home":draw>=1-x-draw?"draw":"away";
@@ -118,7 +135,7 @@ export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] 
   const agreement=weight ? valid.filter(v=>v.selection===picks[0].selection).reduce((s,v)=>s+v.weight,0)/weight : null;
   const baseline=outcomeBaseline;
   const edge=Math.max(0,picks[0].probability-baseline);
-  const confidence=Math.round(clamp(15+Math.min(sample,12)*3+(agreement===null?0:Math.max(0,agreement-.5)*10)+edge*25,15,sample<5?35:sample<8?55:80));
+  const confidence=Math.round(clamp(15+Math.min(sample,12)*3+(agreement===null?0:Math.max(0,agreement-.5)*10)+edge*25,15,Math.min(profile.confidenceCap,sample<5?35:sample<8?55:profile.confidenceCap)));
   const warnings:string[]=[];
   if(sample<5) warnings.push("Historique trop limité : les probabilités sont fortement rapprochées d'une estimation neutre.");
   else if(sample<8) warnings.push("Échantillon encore réduit : interpréter les probabilités avec prudence.");

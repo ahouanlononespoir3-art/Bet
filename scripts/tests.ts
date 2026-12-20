@@ -35,6 +35,14 @@ const nba={...event,id:"nba",sport:"basketball" as const,competition:"nba",compe
 const nbap=analyze(nba,[],[],now);
 assert.equal(nbap.picks.length,3,"Basketball should have winner, total, and handicap estimates.");
 assert(nbap.picks.every(x=>x.probability>=0&&x.probability<=1));
+// Tennis uses a neutral-court Elo prior and exposes only the match-winner market
+// until a verified, sport-specific set/game market settlement is available.
+const tennis={...event,id:"tennis",sport:"tennis" as const,competition:"atp",competitionName:"ATP",home:"Player A",away:"Player B"};
+const tennisForecast=analyze(tennis,[],[],now);
+assert.equal(tennisForecast.picks.length,1,"Tennis must not inherit football totals or team handicaps.");
+assert.equal(tennisForecast.picks[0].market,"result");
+assert(tennisForecast.picks[0].probability>=0.45&&tennisForecast.picks[0].probability<=0.55,"With no tennis history, the winner probability must remain near neutral.");
+assert(tennisForecast.confidence<=35,"No-history tennis confidence must remain low.");
 const hockey={...event,id:"hockey",sport:"hockey" as const,competition:"nhl",competitionName:"NHL",home:"H",away:"V"};
 const hockeyp=analyze(hockey,[],[],now);
 assert.equal(hockeyp.picks.length,3,"Hockey should have winner, total-goals, and handicap estimates.");
