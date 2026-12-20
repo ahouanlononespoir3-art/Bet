@@ -17,7 +17,7 @@ DEFAULT_FEED_URL = (
 LIVE_FEED_URL = os.getenv("ONE_XBET_FEED_URL", DEFAULT_FEED_URL)
 PREMATCH_DEFAULT_URL = DEFAULT_FEED_URL.replace("/main-live-feed/", "/main-line-feed/").replace("count=20", "count=500")
 PREMATCH_FEED_URL = os.getenv("ONE_XBET_PREMATCH_FEED_URL", PREMATCH_DEFAULT_URL)
-FEED_MAX_EVENTS = max(1, min(100, int(os.getenv("ONE_XBET_FEED_COUNT", "100"))))
+FEED_MAX_EVENTS = max(1, min(50, int(os.getenv("ONE_XBET_FEED_COUNT", "50"))))
 USER_AGENT = "MONEY-authorized-fixture-feed/1.0 (+https://money-sportpredict.vercel.app)"
 MAX_BYTES = 8 * 1024 * 1024
 SPORTS = {
@@ -316,6 +316,8 @@ def normalize_odds(
         model = bets_model.get(str(selection_type), {})
         template = model.get("N") if isinstance(model, dict) else None
         selection = _selection_label(template, home, away, line)
+        if not selection and str(group_id) == "1":
+            selection = {"1": home, "2": "Match nul", "3": away}.get(str(selection_type), "")
         if not selection:
             params = node.get("eventParams")
             params = params.get("params") if isinstance(params, dict) else None
@@ -361,7 +363,7 @@ def normalize_odds(
         group_id = group.get("groupId", group.get("shortGroupId"))
         group_model = bets_model_group.get(str(group_id), {})
         raw_market = group_model.get("N") if isinstance(group_model, dict) else None
-        market = _market_label(raw_market or f"Marché #{group_id}")
+        market = _market_label(raw_market or ("Résultat du match" if str(group_id) == "1" else f"Marché #{group_id}"))
         walk_selections(group.get("events", []), group_id, market)
     return list(output.values())[:5000]
 
