@@ -13,6 +13,8 @@
 .live-teams strong:last-child{text-align:left}
 .live-result{font-size:26px;font-weight:850;font-variant-numeric:tabular-nums;white-space:nowrap}
 .live-halftime{border-top:1px solid var(--line);padding-top:10px;text-align:center;color:var(--muted);font-size:12px}
+.live-match-sources{margin:6px 0 0;color:var(--muted);font-size:11px;text-align:center}
+.live-match-sources a{color:var(--accent);text-decoration:underline}
 .live-goals{display:grid;gap:5px;margin:10px 0 0;padding:0;list-style:none;text-align:center;font-size:12px}
 .live-goals small{color:var(--muted)}
 .live-details-toggle{display:block;margin:14px auto 0;padding:8px 12px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--text);font:inherit;font-size:13px;font-weight:700;cursor:pointer}

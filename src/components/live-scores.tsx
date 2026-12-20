@@ -14,10 +14,13 @@ type LiveMatch = {
   status: "live" | "halftime" | "finished";
   statusLabel: string;
   eventSources: string[];
+  sourceLinks?: { name: string; url: string }[];
+  detailAvailable?: boolean;
   goalEvents: { player: string; minute: string }[];
 };
-type Feed = { source: string; sourceUrl: string; updatedAt: string; refreshSeconds: number; matches: LiveMatch[] };
+type Feed = { source: string; sourceUrl: string; sources?: { name: string; url: string }[]; updatedAt: string; refreshSeconds: number; matches: LiveMatch[] };
 type MatchDetails = {
+  source?: string;
   sourceUrl: string;
   updatedAt: string;
   halfTimeScore?: [number, number];
@@ -93,7 +96,7 @@ export function LiveScores() {
 
     {error && <div className="notice" role="status">{error} {feed && <button className="live-retry" onClick={() => void refresh()}>Réessayer</button>}</div>}
     {loading && !feed && <div className="panel muted" role="status">Chargement des scores en direct…</div>}
-    {!loading && !error && matches.length === 0 && <div className="panel muted">Aucun match en cours dans la source pour le moment.</div>}
+    {!loading && !error && matches.length === 0 && <div className="panel muted">Aucun match en cours dans les sources pour le moment.</div>}
 
     {matches.length > 0 && <div className="live-grid">
       {matches.map((match) => <article className="panel live-match" key={match.id}>
@@ -109,13 +112,16 @@ export function LiveScores() {
           {match.halfTimeScore ? `Mi-temps : ${match.halfTimeScore[0]} – ${match.halfTimeScore[1]}` : "Score courant"}
           {match.eventSources.length > 1 && <> · recoupé par {match.eventSources.length} sources</>}
         </p>
+        {match.sourceLinks && <p className="live-match-sources">Sources : {match.sourceLinks.map((source, index) => <span key={source.name}>
+          {index > 0 && " · "}{source.name}
+        </span>)}</p>}
         {match.goalEvents.length > 0 && <ul className="live-goals" aria-label="Buts">
           {match.goalEvents.map((goal, index) => <li key={`${goal.player}-${goal.minute}-${index}`}><span>⚽</span> {goal.player} · {goal.minute}</li>)}
         </ul>}
-        <button className="live-details-toggle" type="button" aria-expanded={expandedId === match.id}
+        {match.detailAvailable !== false && <button className="live-details-toggle" type="button" aria-expanded={expandedId === match.id}
           onClick={() => expandedId === match.id ? setExpandedId(null) : void loadDetails(match)}>
           {expandedId === match.id ? "Masquer les faits" : "Faits marquants et statistiques"}
-        </button>
+        </button>}
         {expandedId === match.id && <div className="live-details" id={`details-${match.id}`}>
           {detailLoading[match.id] && <p className="muted" role="status">Chargement des faits de la rencontre…</p>}
           {detailErrors[match.id] && <div className="live-detail-error" role="status">
@@ -138,14 +144,16 @@ export function LiveScores() {
               </div>)}
             </div>}
             {details[match.id].events.length === 0 && details[match.id].stats.length === 0 && <p className="muted">Aucun autre fait n’est affiché par la source.</p>}
-            <p className="live-detail-source">Source des faits : <a href={details[match.id].sourceUrl} target="_blank" rel="noreferrer">PariFoot</a>
+            <p className="live-detail-source">Source des faits : {details[match.id].source || "PariFoot"}
               {" · "}{new Date(details[match.id].updatedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" })} (Paris)</p>
           </>}
         </div>}
       </article>)}
     </div>}
 
-    <p className="live-attribution">Données de la page publique <a href="https://www.parifoot.com/live/" target="_blank" rel="noreferrer">PariFoot Live</a>
+    <p className="live-attribution">Sources des scores : {(feed?.sources ?? [{ name: "PariFoot", url: feed?.sourceUrl ?? "https://www.parifoot.com/live/" }]).map((source, index) => <span key={source.name}>
+      {index > 0 && " · "}{source.name}
+    </span>)}
       {feed && <> · dernière lecture {new Date(feed.updatedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Europe/Paris" })} (Paris)</>}
     </p>
   </div>;

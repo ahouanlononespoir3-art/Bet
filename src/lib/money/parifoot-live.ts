@@ -26,13 +26,14 @@ function textContent(node: AnyNode): string {
 
 function findElements(root: AnyNode, predicate: (node: Element) => boolean): Element[] {
   const result: Element[] = [];
-  const pending = [...childrenOf(root)];
-  while (pending.length) {
-    const current = pending.pop()!;
-    if (!isElement(current)) continue;
-    if (predicate(current)) result.push(current);
-    pending.push(...childrenOf(current));
-  }
+  const visit = (nodes: AnyNode[]) => {
+    for (const current of nodes) {
+      if (!isElement(current)) continue;
+      if (predicate(current)) result.push(current);
+      visit(childrenOf(current));
+    }
+  };
+  visit(childrenOf(root));
   return result;
 }
 
