@@ -13,7 +13,10 @@ DEFAULT_FEED_URL = (
     "https://1xbet.bj/service-api/main-live-feed/v3/games1x2"
     "?cfView=3&count=20&country=25&fcountry=25&gr=662&grMode=4&lng=fr&ref=242"
 )
-FEED_URL = os.getenv("ONE_XBET_FEED_URL", DEFAULT_FEED_URL)
+LIVE_FEED_URL = os.getenv("ONE_XBET_FEED_URL", DEFAULT_FEED_URL)
+PREMATCH_DEFAULT_URL = DEFAULT_FEED_URL.replace("/main-live-feed/", "/main-line-feed/").replace("count=20", "count=500")
+PREMATCH_FEED_URL = os.getenv("ONE_XBET_PREMATCH_FEED_URL", PREMATCH_DEFAULT_URL)
+FEED_MAX_EVENTS = max(20, min(500, int(os.getenv("ONE_XBET_FEED_COUNT", "500"))))
 USER_AGENT = "MONEY-authorized-fixture-feed/1.0 (+https://money-sportpredict.vercel.app)"
 MAX_BYTES = 8 * 1024 * 1024
 SPORTS = {
@@ -177,10 +180,19 @@ def normalize_feed(payload: Any, now: dt.datetime | None = None) -> list[dict]:
     return normalized
 
 
-def fetch_authorized_events(stamp: str) -> tuple[list[dict], dict]:
+def _feed_url(url: str) -> str:
+    """Raise the requested feed limit without changing other provider parameters."""
+    from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+    parts = urlsplit(url)
+    query = dict(parse_qsl(parts.query, keep_blank_values=True))
+    query["count"] = str(FEED_MAX_EVENTS)
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
+
+
+def _fetch_one_feed(feed_name: str, url: str, stamp: str) -> tuple[list[dict], dict]:
     provider = {
-        "id": "1xbet-authorized-feed",
-        "name": "1xBet — flux autorisé (sans cotes)",
+        "id": f"1xbet-{feed_name}-feed",
+        "name": f"1xBet — {'prématch' if feed_name == 'prematch' else 'direct'} (sans cotes)",
         "url": "https://1xbet.bj/fr",
         "count": 0,
         "state": "disabled",
@@ -188,11 +200,11 @@ def fetch_authorized_events(stamp: str) -> tuple[list[dict], dict]:
         "detail": "Collecte non exécutée.",
     }
     request = urllib.request.Request(
-        FEED_URL,
+        _feed_url(url),
         headers={"User-Agent": USER_AGENT, "Accept": "application/json", "Accept-Language": "fr"},
     )
     try:
-        with urllib.request.urlopen(request, timeout=20) as response:
+        with urllib.request.urlopen(request, timeout=25) as response:
             if response.status != 200:
                 raise RuntimeError(f"HTTP {response.status}")
             raw = response.read(MAX_BYTES + 1)
@@ -203,12 +215,38 @@ def fetch_authorized_events(stamp: str) -> tuple[list[dict], dict]:
         provider.update({
             "count": len(events),
             "state": "ok" if events else "limited",
-            "detail": f"Flux autorisé lu; {len(events)} rencontres normalisées. Cotes et marchés ignorés et non enregistrés.",
+            "detail": (
+                f"Flux {feed_name} lu; {len(events)} rencontres normalisées "
+                f"(limite demandée: {FEED_MAX_EVENTS}). Cotes et marchés ignorés et non enregistrés."
+            ),
         })
         return events, provider
     except urllib.error.HTTPError as exc:
         state = "limited" if exc.code in (403, 429, 503) else "error"
-        provider.update({"state": state, "detail": f"Flux indisponible (HTTP {exc.code}); aucune tentative de contournement."})
+        provider.update({"state": state, "detail": f"Flux {feed_name} indisponible (HTTP {exc.code}); aucune tentative de contournement."})
     except Exception as exc:
-        provider.update({"state": "error", "detail": f"Flux non importé ({type(exc).__name__}); aucune donnée brute journalisée."})
+        provider.update({"state": "error", "detail": f"Flux {feed_name} non importé ({type(exc).__name__}); aucune donnée brute journalisée."})
     return [], provider
+
+
+def fetch_authorized_events(stamp: str) -> tuple[list[dict], list[dict]]:
+    """Read both authorized fixture feeds, retaining only allowlisted match metadata."""
+    prematch, prematch_provider = _fetch_one_feed("prematch", PREMATCH_FEED_URL, stamp)
+    live, live_provider = _fetch_one_feed("live", LIVE_FEED_URL, stamp)
+
+    # Merge duplicate events from both feeds. Live status, score and statistics take precedence.
+    merged: dict[tuple[str, str, str, str], dict] = {}
+    for event in prematch + live:
+        key = (
+            event["sport"], event["competition"],
+            event["home"].casefold(), event["away"].casefold(),
+        )
+        previous = merged.get(key)
+        if previous is None or event.get("status") == "live" or (
+            event.get("status") == "finished" and previous.get("status") != "live"
+        ):
+            merged[key] = event
+        elif previous:
+            sources = set(previous.get("sources", [])) | set(event.get("sources", []))
+            previous["sources"] = sorted(sources)
+    return list(merged.values()), [prematch_provider, live_provider]

@@ -56,6 +56,15 @@ class AuthorizedOneXBetFeedTests(unittest.TestCase):
         self.assertEqual(event["status"], "scheduled")
         self.assertNotIn("score", event)
 
+    def test_prematch_feed_future_fixtures_keep_scheduled_status(self):
+        row = dict(self.event)
+        row["startTs"] = 1893456000
+        row["statisticInfo"] = {"status": 0}
+        row["scores"] = {"scoreOpp1": None, "scoreOpp2": None}
+        event = normalize_feed([row], now=self.now)[0]
+        self.assertEqual(event["status"], "scheduled")
+        self.assertEqual(event["startsAt"], "2030-01-01T00:00:00Z")
+
     def test_unknown_sport_is_rejected(self):
         row = dict(self.event)
         row["sport"] = {"nameEng": "Unknown sport"}

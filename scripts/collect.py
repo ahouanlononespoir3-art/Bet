@@ -491,7 +491,7 @@ except Exception as exc:
            f"Page publique temporairement indisponible ({safe_request_error(exc)}).")
 
 # 1xBet: flux explicitement autorisé; normalisation par liste blanche, sans cotes ni marchés.
-xbet_events, xbet_provider = fetch_authorized_events(STAMP)
+xbet_events, xbet_providers = fetch_authorized_events(STAMP)
 for row in xbet_events:
     add(row["sport"], row["competition"], row["competitionName"], row["home"], row["away"],
         row["startsAt"], row["timeKnown"], row["status"], row.get("score"), "1xbet-authorized-feed")
@@ -505,7 +505,7 @@ for row in xbet_events:
                       "livePeriod", "liveClock", "stage", "venue"):
             if field in row:
                 target[field] = row[field]
-providers.append(xbet_provider)
+providers.extend(xbet_providers)
 
 external_tips, external_providers = load_external_tips(list(events.values()), STAMP)
 providers.extend(external_providers)
