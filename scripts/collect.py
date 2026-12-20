@@ -4,6 +4,7 @@ from html.parser import HTMLParser
 from zoneinfo import ZoneInfo
 import urllib.error, urllib.parse, urllib.request, urllib.robotparser
 from api_sports import is_nfl_league, is_season_access_error, normalize_game, normalize_nba_game, select_leagues
+from external_tips import load_external_tips
 UTC=dt.timezone.utc
 NOW=dt.datetime.now(UTC)
 STAMP=NOW.isoformat().replace("+00:00","Z")
@@ -421,4 +422,6 @@ except Exception as exc:
     report("parifoot","PariFoot — rencontres publiques",parifoot_home,0,"error",
            f"Page publique temporairement indisponible ({safe_request_error(exc)}).")
 
-print(json.dumps({"updatedAt":STAMP,"events":list(events.values()),"forecasts":[],"providers":providers},ensure_ascii=False))
+external_tips, external_providers = load_external_tips(list(events.values()), STAMP)
+providers.extend(external_providers)
+print(json.dumps({"updatedAt":STAMP,"events":list(events.values()),"forecasts":[],"externalTips":external_tips,"providers":providers},ensure_ascii=False))

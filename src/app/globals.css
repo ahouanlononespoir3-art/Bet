@@ -40,3 +40,77 @@
   .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
   .metrics strong{font-size:18px}
 }
+
+
+/* Match detail: compact dark analysis dashboard inspired by the supplied reference */
+.match-detail-page{max-width:1120px;margin:0 auto}
+.match-detail-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:18px}
+.match-detail-heading .page-heading{margin-bottom:0}
+.match-score-card{display:grid;grid-template-columns:minmax(0,1fr) minmax(130px,.8fr) minmax(0,1fr);align-items:center;gap:14px;padding:24px clamp(14px,3vw,34px);margin-bottom:18px;border:1px solid #34415b;border-radius:20px;background:linear-gradient(135deg,#101a2d,#17243b 55%,#101a2d);color:#f4f7ff;box-shadow:0 12px 30px #0a14251a}
+.match-team{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;min-width:0}
+.match-team strong{font-size:clamp(13px,1.6vw,18px);overflow-wrap:anywhere;color:#f2f5fc}
+.team-monogram{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(145deg,#e8efff,#a8bce7);color:#1b2c4c;font-weight:850;font-size:17px;box-shadow:0 0 0 4px #ffffff12}
+.match-score-center{text-align:center;display:grid;justify-items:center;gap:6px}
+.match-score{font-size:clamp(30px,5vw,48px);font-weight:850;letter-spacing:.04em;line-height:1.1}
+.match-fulltime{font-size:12px;color:#aebbd2;letter-spacing:.18em;text-transform:uppercase}
+.match-competition{font-size:12px;color:#8495b2;text-align:center}
+.best-prediction-card,.top-predictions-card{border-radius:18px;padding:20px 22px;margin-bottom:18px;border:1px solid #3a4c79;background:linear-gradient(115deg,#1b2544,#20324d);color:#eef4ff;box-shadow:0 8px 24px #101b351c}
+.best-prediction-card{border-color:#5645a5;background:linear-gradient(110deg,#211c49,#1d3550)}
+.detail-section-title{font-size:19px;font-weight:750;color:#a9e7e2;margin-bottom:14px}
+.best-prediction-content{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.best-pick-label,.prediction-choice{display:inline-flex;align-items:center;gap:9px;font-weight:700}
+.best-pick-label{background:#0e594e66;color:#9cebd4;padding:8px 13px;border-radius:30px}
+.prediction-dot{display:inline-block;width:13px;height:13px;border-radius:50%;background:#94a3b8;flex:0 0 13px}
+.best-pick-label .prediction-dot,.choice-home .prediction-dot{background:#24d66f;box-shadow:0 0 10px #24d66f66}
+.choice-draw .prediction-dot{background:#f5c542;box-shadow:0 0 10px #f5c54266}
+.choice-away .prediction-dot{background:#f05b63;box-shadow:0 0 10px #f05b6366}
+.choice-market .prediction-dot{background:#55a9f4}
+.result-badge{display:inline-flex;align-items:center;border-radius:30px;padding:4px 10px;font-size:12px;font-weight:750;white-space:nowrap}
+.result-badge.won{background:#087b5c55;color:#70e0b7}
+.result-badge.lost{background:#a6323d44;color:#ff8b92}
+.result-badge.pending{background:#a8751f44;color:#ffd27a}
+.result-badge.void{background:#77849a33;color:#c1cad8}
+.best-prediction-meta{display:flex;justify-content:space-between;align-items:center;color:#aab8d0;font-size:12px;margin-top:14px;padding-top:12px;border-top:1px solid #ffffff18}
+.best-prediction-meta strong{font-size:17px;color:#f4f7ff}
+.top-predictions-card h2{font-size:19px;margin-bottom:15px}
+.top-predictions-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.top-prediction-tile{min-width:0;padding:14px;border-radius:13px;background:#101b35;border:1px solid #334267;display:flex;flex-direction:column;gap:7px}
+.top-prediction-tile>span{font-size:11px;color:#9baac4;text-transform:uppercase;letter-spacing:.06em}
+.top-prediction-tile>strong{font-size:14px;color:#f1f4fc;overflow-wrap:anywhere}
+.top-tile-bottom{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px}
+.top-tile-bottom>b{font-size:13px;color:#a9c4ff}
+.match-detail-columns{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(280px,1fr);gap:16px}
+.match-predictions-panel{background:var(--surface);border:1px solid var(--line);border-radius:17px;padding:20px;box-shadow:var(--shadow)}
+.match-predictions-panel>h2{font-size:21px;margin-bottom:22px}
+.prediction-group{margin-bottom:20px}
+.prediction-group h3{font-size:14px;color:var(--muted);font-weight:750;margin-bottom:6px}
+.prediction-outcome{padding:13px 0;border-bottom:1px solid var(--line)}
+.prediction-outcome:last-child{border-bottom:0}
+.prediction-outcome-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.prediction-choice{font-size:13px;color:var(--text);min-width:0}
+.prediction-choice:not(.choice-home):not(.choice-draw):not(.choice-away) .prediction-dot{background:#8a5cf6}
+.prediction-progress-row{display:flex;align-items:center;gap:12px;margin-top:9px}
+.prediction-progress{height:8px;border-radius:20px;background:var(--soft);overflow:hidden;flex:1;min-width:0}
+.prediction-progress i{display:block;height:100%;border-radius:20px;background:linear-gradient(90deg,#7438e8,#20a7bf)}
+.prediction-progress-row>strong{font-size:12px;color:var(--muted);min-width:42px;text-align:right}
+.prediction-model-footer{border-top:1px solid var(--line);padding-top:15px;margin-top:10px}
+.prediction-model-footer>p{font-size:12px;color:var(--muted);margin-top:10px}
+@media(max-width:800px){.match-detail-columns{grid-template-columns:1fr}.match-score-card{padding:19px 12px;gap:6px}.team-monogram{width:48px;height:48px;font-size:14px}.match-competition{max-width:130px}.match-detail-heading{margin-bottom:14px}}
+@media(max-width:520px){.match-score-card{border-radius:15px;margin-bottom:13px}.match-team{gap:8px}.match-team strong{font-size:12px;line-height:1.25}.team-monogram{width:42px;height:42px}.match-score{font-size:32px}.best-prediction-card,.top-predictions-card{padding:16px;border-radius:15px;margin-bottom:13px}.detail-section-title{font-size:17px}.best-pick-label{font-size:12px;padding:7px 10px}.top-predictions-grid{gap:8px}.top-prediction-tile{padding:11px;gap:6px}.top-prediction-tile>strong{font-size:12px}.top-tile-bottom{align-items:flex-start;flex-direction:column}.match-predictions-panel{padding:15px}.prediction-choice{font-size:12px}.result-badge{font-size:10px;padding:4px 8px}}
+
+
+/* FootyLogos team crests */
+.team-logo{display:inline-grid;place-items:center;flex:0 0 auto;overflow:hidden;border-radius:50%;background:#fff;border:1px solid var(--line);color:#52617a;font-size:10px;font-weight:800;box-shadow:0 1px 4px #0b1b3210}
+.team-logo img{display:block;width:100%;height:100%;object-fit:contain;padding:3px}
+.team-logo>span{display:grid;place-items:center;width:100%;height:100%}
+.match-card-teams{display:flex;align-items:center;gap:9px;margin:13px 0 4px;min-width:0}
+.match-card-teams h3{margin:0;flex:1;min-width:0;overflow-wrap:anywhere;font-size:16px}
+.match-card-teams .team-logo{width:34px;height:34px}
+.match-card-teams h3 span{color:var(--muted)}
+.list-teams{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px}
+.list-teams strong{font-size:13px;overflow-wrap:anywhere}
+.list-teams>span:not(.team-logo){color:var(--muted);font-size:12px}
+.match-team .team-logo{width:68px;height:68px;border:0;box-shadow:0 0 0 4px #ffffff12}
+.logo-credit{display:block;margin-top:5px;font-size:11px;color:var(--muted)}
+.logo-credit a{font-weight:700;text-decoration:underline}
+@media(max-width:520px){.match-card-teams{gap:6px}.match-card-teams h3{font-size:14px}.match-card-teams .team-logo{width:30px;height:30px}.list-teams{gap:4px}.list-teams strong{font-size:12px}.match-team .team-logo{width:48px;height:48px}}

@@ -110,7 +110,7 @@ export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] 
   const baseline=sports[event.sport].draw?1/3:.5;
   const edge=Math.max(0,picks[0].probability-baseline);
   const confidence=Math.round(clamp(20+Math.min(sample,12)*2.4+(agreement===null?0:Math.max(0,agreement-.5)*12)+edge*60,15,sample<5?55:85));
-  return {eventId:event.id,generatedAt:now.toISOString(),picks,confidence,sample,agreement,votes:valid,
+  return {eventId:event.id,generatedAt:now.toISOString(),picks,outcomes:result,confidence,sample,agreement,votes:valid,
     explanation:sample<5 ? "Estimation de secours fondée sur peu de résultats et les moyennes de la compétition." :
     "Estimation issue des résultats récents, ajustée par les forces relatives et le classement Elo."};
 }

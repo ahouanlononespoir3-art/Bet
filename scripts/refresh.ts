@@ -16,13 +16,21 @@ for(const event of fresh.events) {
   merged.set(event.id,event);
 }
 const saved=new Map(previous.forecasts.map(p=>[p.eventId,p]));
+const tipMap=new Map<string,NonNullable<Snapshot["externalTips"]>[number]>();
+for(const tip of [...(previous.externalTips??[]),...(fresh.externalTips??[])])
+  tipMap.set([tip.eventId,tip.source,tip.market,tip.selection].join("|"),tip);
+const externalTips=[...tipMap.values()];
 const now=new Date(), all=[...merged.values()];
 for(const event of all) {
   const date=Date.parse(event.startsAt);
-  if(event.status==="scheduled" && date>now.getTime() && date<now.getTime()+14*86400000)
-    saved.set(event.id,analyze(event,all,[],now,learnedWeights(all,[...saved.values()],event.sport,now)));
+  if(event.status==="scheduled" && date>now.getTime() && date<now.getTime()+14*86400000) {
+    const votes=externalTips.filter(t=>t.eventId===event.id && t.market==="result")
+      .map(t=>({source:t.source,selection:t.selection,weight:t.weight}));
+    saved.set(event.id,analyze(event,all,votes,now,learnedWeights(all,[...saved.values()],event.sport,now)));
+  }
 }
 const keep=new Set(saved.keys());
 const events=all.filter(e=>keep.has(e.id) || Date.parse(e.startsAt)>now.getTime()-3*366*86400000);
-writeFileSync(file,JSON.stringify({...fresh,events,forecasts:[...saved.values()]})+"\n");
-console.log("Collecte terminée :",events.length,"événements,",saved.size,"prévisions.");
+const retainedTips=externalTips.filter(t=>events.some(e=>e.id===t.eventId));
+writeFileSync(file,JSON.stringify({...fresh,events,forecasts:[...saved.values()],externalTips:retainedTips})+"\n");
+console.log("Collecte terminée :",events.length,"événements,",saved.size,"prévisions,",retainedTips.length,"pronostics externes.");

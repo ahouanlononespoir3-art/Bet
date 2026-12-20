@@ -39,6 +39,8 @@ jobs:
           FOOTBALL_API_NINJAS_LEAGUES: ${{ vars.FOOTBALL_API_NINJAS_LEAGUES }}
           API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
           FOOTBALL_IMPORT_LEAGUES: ${{ vars.FOOTBALL_IMPORT_LEAGUES }}
+          MONEY_TIPS_JSON_URLS: ${{ vars.MONEY_TIPS_JSON_URLS }}
+          MONEY_TIP_SOURCE_WEIGHTS: ${{ vars.MONEY_TIP_SOURCE_WEIGHTS }}
       - name: Enregistrer le nouvel instantané
         run: |
           git config user.name "github-actions[bot]"

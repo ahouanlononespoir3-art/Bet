@@ -25,7 +25,7 @@ export function Shell({children}:{children:React.ReactNode}) {
         <button className="icon-button" onClick={toggle} aria-label={dark?"Activer le mode clair":"Activer le mode sombre"} title={dark?"Mode clair":"Mode sombre"}><Icon name={dark?"sun":"moon"}/></button>
       </header>
       <main className="content">{children}</main>
-      <footer className="footer">MONEY · Estimations statistiques · 18+ · <Link href="/a-propos">Jeu responsable</Link></footer>
+      <footer className="footer">MONEY · Estimations statistiques · 18+ · <Link href="/a-propos">Jeu responsable</Link><span className="logo-credit">Logos de football provenant de <a href="https://www.footylogos.com" target="_blank" rel="noreferrer">FootyLogos</a>. Les marques restent la propriété de leurs titulaires.</span></footer>
     </div>
     <nav className="bottom-nav" aria-label="Navigation mobile">{[nav[0],nav[2],nav[3],nav[4],nav[6],nav[1]].map(([label,href,icon])=><Link key={href} href={href} className={active(href)?"selected":""} aria-current={active(href)?"page":undefined}><Icon name={icon}/><span>{label}</span></Link>)}</nav>
   </div>;

@@ -30,4 +30,4 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install -r backend/requirements.txt
       - run: python -m compileall -q backend scripts
-      - run: python -m pytest -q backend/tests scripts/test_api_sports.py
+      - run: python -m pytest -q backend/tests scripts/test_api_sports.py scripts/test_external_tips.py

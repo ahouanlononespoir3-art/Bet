@@ -1,0 +1,84 @@
+import { NextResponse } from "next/server";
+
+export const revalidate = 86400;
+const INDEX_URL = "https://www.footylogos.com/data/crests/index.json";
+type JsonRecord = Record<string, unknown>;
+
+function textValues(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap(textValues);
+  if (value && typeof value === "object") return Object.values(value as JsonRecord).flatMap(textValues);
+  return [];
+}
+function normalize(value: string) {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+function getRecords(payload: unknown): JsonRecord[] {
+  if (Array.isArray(payload)) return payload.filter((x): x is JsonRecord => !!x && typeof x === "object");
+  if (!payload || typeof payload !== "object") return [];
+  const root = payload as JsonRecord;
+  for (const key of ["records", "crests", "logos", "items", "data"]) {
+    if (Array.isArray(root[key])) return (root[key] as unknown[]).filter((x): x is JsonRecord => !!x && typeof x === "object");
+  }
+  return Object.values(root).filter((x): x is JsonRecord => !!x && typeof x === "object" && !Array.isArray(x));
+}
+function firstString(value: unknown): string | null {
+  if (typeof value === "string") return value;
+  if (value && typeof value === "object") {
+    const obj = value as JsonRecord;
+    for (const key of ["url", "src", "href", "downloadUrl"]) {
+      if (typeof obj[key] === "string") return obj[key] as string;
+    }
+  }
+  return null;
+}
+function assetUrl(record: JsonRecord): string | null {
+  const primary = (record.primary && typeof record.primary === "object" ? record.primary : {}) as JsonRecord;
+  const files = (primary.files && typeof primary.files === "object" ? primary.files : {}) as JsonRecord;
+  const svg = firstString(files.svg);
+  const png = firstString(files.png);
+  const preview = firstString(primary.preview) ?? firstString(record.preview);
+  const raw = svg ?? png ?? preview;
+  if (!raw) return null;
+  try { return new URL(raw, "https://www.footylogos.com").toString(); } catch { return null; }
+}
+function sourceUrl(record: JsonRecord): string | null {
+  const raw = typeof record.record_url === "string" ? record.record_url : typeof record.path === "string" ? record.path : null;
+  if (!raw) return null;
+  try { return new URL(raw, "https://www.footylogos.com").toString(); } catch { return null; }
+}
+
+export async function GET(request: Request) {
+  const params = new URL(request.url).searchParams;
+  const team = (params.get("team") ?? "").slice(0, 100);
+  const competition = (params.get("competition") ?? "").slice(0, 100);
+  if (!team.trim()) return NextResponse.json({ logo: null });
+  try {
+    const response = await fetch(INDEX_URL, { next: { revalidate: 86400 }, headers: { Accept: "application/json" } });
+    if (!response.ok) throw new Error(`FootyLogos returned ${response.status}`);
+    const records = getRecords(await response.json());
+    const target = normalize(team);
+    const comp = normalize(competition);
+    const ranked = records.map(record => {
+      const name = typeof record.name === "string" ? record.name : typeof record.title === "string" ? record.title : "";
+      const terms = [name, ...textValues(record.terms), ...textValues(record.aliases)].map(normalize);
+      const exact = terms.some(term => term === target);
+      const partial = !exact && terms.some(term => term && (term.includes(target) || target.includes(term)));
+      const competitionText = normalize(textValues(record.competitions ?? record.competition).join(" "));
+      const compBonus = comp && competitionText.includes(comp) ? 0.12 : 0;
+      const score = (exact ? 1 : partial ? 0.72 : 0) + compBonus;
+      return { record, score, name };
+    }).filter(x => x.score > 0).sort((a,b) => b.score-a.score);
+    const best = ranked[0];
+    const runnerUp = ranked[1];
+    // Never guess between two equally plausible clubs with the same name.
+    if (!best || best.score < 0.72 || (runnerUp && runnerUp.score === best.score && sourceUrl(runnerUp.record) !== sourceUrl(best.record))) {
+      return NextResponse.json({ logo: null });
+    }
+    const url = assetUrl(best.record);
+    if (!url) return NextResponse.json({ logo: null });
+    return NextResponse.json({ logo: { name: best.name || team, url, source: sourceUrl(best.record) } });
+  } catch {
+    return NextResponse.json({ logo: null, unavailable: true }, { status: 200 });
+  }
+}

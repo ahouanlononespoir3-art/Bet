@@ -3,6 +3,7 @@ import type { MoneyEvent, Prediction } from "@/lib/money/types";
 import { formatDate, percent, sports } from "@/lib/money/types";
 import { FavoriteButton } from "./favorite";
 import { Icon } from "./icons";
+import { TeamLogo } from "./team-logo";
 export type Item={event:MoneyEvent; prediction:Prediction};
 export function Heading({kicker,title,description}:{kicker:string;title:string;description?:string}) {
   return <div className="page-heading"><p className="eyebrow">{kicker}</p><h1>{title}</h1>{description&&<p className="lead">{description}</p>}</div>;
@@ -16,7 +17,7 @@ export function MatchCard({item}:{item:Item}) {
   return <article className="match-card">
     <div className="card-top"><span className="tag">{sports[e.sport].icon} {e.competitionName}</span><FavoriteButton id={e.id}/></div>
     <Link href={"/matches/"+e.id} className="match-link">
-      <h3>{e.home} <span>·</span> {e.away}</h3><p className="date-line"><Icon name="clock"/> {formatDate(e)}</p>
+      <div className="match-card-teams"><TeamLogo team={e.home} competition={e.competitionName} size={34}/><h3>{e.home} <span>·</span> {e.away}</h3><TeamLogo team={e.away} competition={e.competitionName} size={34}/></div><p className="date-line"><Icon name="clock"/> {formatDate(e)}</p>
       <div className="pick-line"><div><small>Pronostic principal</small><strong>{pick.label}</strong></div><b>{percent(pick.probability)}</b></div>
       <Confidence prediction={p}/>
     </Link>

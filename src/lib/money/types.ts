@@ -8,11 +8,12 @@ export type MoneyEvent = {
 export type Pick = { market: "result" | "double" | "total25" | "btts" | "total" | "handicap"; selection: string; label: string; probability: number };
 export type Vote = { source: string; selection: string; weight: number };
 export type Prediction = {
-  eventId: string; generatedAt: string; picks: Pick[]; confidence: number;
+  eventId: string; generatedAt: string; picks: Pick[]; outcomes?: {selection: string; label: string; probability: number}[]; confidence: number;
   sample: number; agreement: number | null; votes: Vote[]; explanation: string;
 };
+export type ExternalTip = { eventId: string; source: string; market: string; selection: string; label: string; probability: number | null; publishedAt: string; url: string; weight: number };
 export type Provider = { id: string; name: string; url: string; state: "ok" | "limited" | "error" | "disabled"; count: number; checkedAt: string; detail: string };
-export type Snapshot = { updatedAt: string; events: MoneyEvent[]; forecasts: Prediction[]; providers: Provider[] };
+export type Snapshot = { updatedAt: string; events: MoneyEvent[]; forecasts: Prediction[]; providers: Provider[]; externalTips?: ExternalTip[] };
 export const sports: Record<Sport, {name: string; icon: string; draw: boolean}> = {
   football: {name:"Football",icon:"⚽",draw:true},
   basketball: {name:"Basketball",icon:"🏀",draw:false},
