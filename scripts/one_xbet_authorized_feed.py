@@ -202,7 +202,7 @@ def _market_label(value: Any) -> str:
 
 def _structure_only(value: Any, depth: int = 0) -> Any:
     """Describe market JSON keys and container sizes without exposing scalar values."""
-    if depth >= 4:
+    if depth >= 7:
         return type(value).__name__
     if isinstance(value, dict):
         return {str(key)[:60]: _structure_only(child, depth + 1)
@@ -317,7 +317,7 @@ def _fetch_one_feed(feed_name: str, url: str, stamp: str) -> tuple[list[dict], l
             for key in ("eventGroups", "centralBlockEventGroups"):
                 if key in rows[0]:
                     market_shape[key] = _structure_only(rows[0][key])
-        shape_text = json.dumps(market_shape, ensure_ascii=False, separators=(",", ":"))[:1400]
+        shape_text = json.dumps(market_shape, ensure_ascii=False, separators=(",", ":"))[:2400]
         provider.update({
             "count": len(events),
             "state": "ok" if events else "limited",
