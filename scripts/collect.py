@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 import urllib.error, urllib.parse, urllib.request, urllib.robotparser
 from api_sports import is_nfl_league, is_season_access_error, normalize_game, normalize_nba_game, select_leagues
 from external_tips import load_external_tips
-from one_xbet_feed import load_one_xbet_feed
+from one_xbet_public_scraper import scrape_public_events
 UTC=dt.timezone.utc
 NOW=dt.datetime.now(UTC)
 STAMP=NOW.isoformat().replace("+00:00","Z")
@@ -490,11 +490,11 @@ except Exception as exc:
     report("parifoot","PariFoot — rencontres publiques",parifoot_home,0,"error",
            f"Page publique temporairement indisponible ({safe_request_error(exc)}).")
 
-# 1xBet: import uniquement depuis le flux explicitement autorisé et configuré par l'opérateur.
-xbet_events, xbet_odds, xbet_provider, xbet_metadata = load_one_xbet_feed(list(events.values()), STAMP)
+# 1xBet: lecture limitée aux pages HTML publiques autorisées; aucune cote/marché n'est collecté.
+xbet_events, xbet_provider = scrape_public_events(STAMP)
 for row in xbet_events:
     add(row["sport"], row["competition"], row["competitionName"], row["home"], row["away"],
-        row["startsAt"], row["timeKnown"], row["status"], row.get("score"), "1xbet-authorized")
+        row["startsAt"], row["timeKnown"], row["status"], row.get("score"), "1xbet-public-scrape")
 providers.append(xbet_provider)
 
 external_tips, external_providers = load_external_tips(list(events.values()), STAMP)
