@@ -4,10 +4,13 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Icon } from "./icons";
 import { MatchReminderRunner } from "./match-notifications";
+import { getFavorites } from "./favorite";
 const nav=[["Accueil","/","home"],["En direct","/live","clock"],["Calendrier","/calendrier","calendar"],["Analyses","/analyses","chart"],["Combinés","/combines","layers"],["Historique","/historique","clock"],["Statistiques","/statistiques","bar"],["Favoris","/favoris","star"],["Sources","/sources","database"],["Réglages","/parametres","settings"],["À propos","/a-propos","info"]];
 export function Shell({children}:{children:React.ReactNode}) {
   const path=usePathname();
   const [dark,setDark]=useState(false);
+  const [favoriteCount,setFavoriteCount]=useState(0);
+  useEffect(()=>{const update=()=>setFavoriteCount(getFavorites().length);update();window.addEventListener("money-favorites",update);window.addEventListener("storage",update);return()=>{window.removeEventListener("money-favorites",update);window.removeEventListener("storage",update);};},[]);
   useEffect(()=>{setDark(localStorage.getItem("money-theme")==="dark");},[]);
   useEffect(()=>{document.documentElement.dataset.theme=dark?"dark":"light";},[dark]);
   function toggle(){const next=!dark;setDark(next);localStorage.setItem("money-theme",next?"dark":"light");}
@@ -17,7 +20,7 @@ export function Shell({children}:{children:React.ReactNode}) {
     <aside className="sidebar">
       <Link href="/" className="brand"><span className="brand-mark">M<span>.</span></span><span><strong>MONEY</strong><small>Analyse sportive</small></span></Link>
       <div className="side-label">Navigation</div>
-      <nav className="side-nav" aria-label="Navigation principale">{nav.map(([label,href,icon])=><Link key={href} href={href} className={active(href)?"selected":""} aria-current={active(href)?"page":undefined}><Icon name={icon}/>{label}</Link>)}</nav>
+      <nav className="side-nav" aria-label="Navigation principale">{nav.map(([label,href,icon])=><Link key={href} href={href} className={active(href)?"selected":""} aria-current={active(href)?"page":undefined}><Icon name={icon}/>{label}{href==="/favoris"&&favoriteCount>0?<span className="nav-favorite-count">{favoriteCount>99?"99+":favoriteCount}</span>:null}</Link>)}</nav>
       <div className="side-bottom"><Icon name="shield"/><span>Analyse indépendante<small>Jeu responsable · 18+</small></span></div>
     </aside>
     <div className="workspace">

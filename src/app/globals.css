@@ -307,3 +307,16 @@
 .stats-two-col .pill{margin-left:5px;white-space:nowrap}
 @media(max-width:800px){.stats-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.stats-two-col{grid-template-columns:1fr}}
 @media(max-width:520px){.stats-toolbar{align-items:stretch;flex-direction:column}.stats-toolbar .primary{width:100%}.stats-metrics>div{display:flex;padding:12px}}
+
+/* Favorite management */
+.favorite-status-tabs{display:flex;gap:7px;flex-wrap:wrap;margin:0 0 14px;padding:8px;background:var(--surface);border:1px solid var(--line);border-radius:12px}
+.favorite-status-tabs button{display:flex;align-items:center;gap:8px;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--muted);padding:8px 12px;font-size:12px;font-weight:700}
+.favorite-status-tabs button.active{background:var(--soft);border-color:var(--accent);color:var(--accent)}
+.favorite-status-tabs b{display:grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:20px;background:var(--bg);font-size:10px}
+.analysis-event-row{display:flex}
+.analysis-event-row>.favorite{flex:0 0 34px;width:34px;height:34px;border:1px solid var(--line);background:var(--surface)}
+.analysis-event-link{display:grid;grid-template-columns:105px minmax(0,1fr) minmax(180px,.7fr) auto;align-items:center;gap:13px;flex:1;min-width:0}
+.analysis-event-link:hover .row-main strong{text-decoration:underline}
+.nav-favorite-count{margin-left:auto;display:grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:20px;background:#a8f0d6;color:#102a37;font-size:10px;font-weight:800}
+@media(max-width:900px){.analysis-event-link{grid-template-columns:100px minmax(0,1fr) minmax(145px,.65fr)}}
+@media(max-width:600px){.analysis-event-link{grid-template-columns:1fr auto;gap:7px 9px}.analysis-event-link .analysis-event-time{grid-column:1/-1}.analysis-event-link .row-main{grid-column:1/-1}.analysis-event-link .row-pick{grid-column:1;max-width:100%;text-align:left}.analysis-event-link .analysis-odds-badge{grid-column:2;grid-row:3;justify-self:end;align-self:center}.analysis-event-row>.favorite{grid-column:2;grid-row:1;justify-self:end}}
