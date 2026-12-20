@@ -28,12 +28,11 @@ export function upcoming(days = 2, now = new Date()): {event:MoneyEvent; predict
 
 export function history(now = new Date()) {
   const events = new Map(data.events.map(e => [e.id, e]));
-  const cutoff = now.getTime() - 3 * 86400000;
   return data.forecasts.flatMap(prediction => {
     const event = events.get(prediction.eventId);
     if (!event || event.status !== "finished") return [];
     const kickoff = Date.parse(event.startsAt);
-    if (!Number.isFinite(kickoff) || kickoff < cutoff || kickoff > now.getTime()) return [];
+    if (!Number.isFinite(kickoff) || kickoff > now.getTime()) return [];
     return [{event, prediction, outcome: settle(event, prediction.picks[0])}];
   }).sort((a,b) => Date.parse(b.event.startsAt) - Date.parse(a.event.startsAt));
 }

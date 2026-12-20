@@ -1,19 +1,53 @@
 "use client";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { MoneyEvent, Prediction } from "@/lib/money/types";
 import { formatDate, sports } from "@/lib/money/types";
 import { settle } from "@/lib/money/engine";
 type Row={event:MoneyEvent;prediction:Prediction;outcome:"win"|"loss"|"pending"|"void"};
 const labels={win:"Gagné",loss:"Perdu",pending:"En attente",void:"Annulé"};
+const marketNames:Record<string,string>={result:"Résultat",double:"Double chance",total25:"Total 2,5 buts",btts:"Les deux équipes marquent",total:"Total",handicap:"Handicap"};
+const dayKey=(value:string)=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Porto-Novo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(value));
 export function HistoryTable({rows}:{rows:Row[]}) {
-  const [range,setRange]=useState("all"),[state,setState]=useState("all");
-  const day=(d:Date)=>new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Paris",year:"numeric",month:"2-digit",day:"2-digit"}).format(d);
-  const date=new Date();date.setDate(date.getDate()-Number(range==="all"?0:range));
-  const filtered=rows.filter(r=>(range==="all"||day(new Date(r.event.startsAt))===day(date))&&(state==="all"||r.outcome===state));
-  return <><div className="filters"><select aria-label="Date" value={range} onChange={e=>setRange(e.target.value)}>{[["all","Toutes les dates"],["0","Aujourd’hui"],["1","Hier"],["2","Avant-hier"],["3","Il y a 3 jours"]].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>
-    <select aria-label="Résultat" value={state} onChange={e=>setState(e.target.value)}><option value="all">Tous les états</option>{Object.entries(labels).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></div>
-    {filtered.length?<div className="list-panel">{filtered.map(({event:e,prediction:p,outcome:o})=><Link key={e.id} href={"/matches/"+e.id} className="list-row"><span className="sport-icon">{sports[e.sport].icon}</span><span className="row-main"><small>{formatDate(e)} · {e.competitionName}</small><strong>{e.home} — {e.away}</strong><small>{p.picks[0].label}</small></span><span className={"pill out-"+o}>{labels[o]}</span></Link>)}</div>:<div className="empty"><h3>Aucun pronostic enregistré</h3><p>Les prévisions sont conservées avant les rencontres lors des collectes.</p></div>}</>;
+  const [query,setQuery]=useState(""),[state,setState]=useState("all"),[sport,setSport]=useState("all"),[competition,setCompetition]=useState("all"),[market,setMarket]=useState("all"),[from,setFrom]=useState(""),[to,setTo]=useState("");
+  const competitions=useMemo(()=>[...new Set(rows.map(r=>r.event.competitionName))].sort((a,b)=>a.localeCompare(b,"fr")),[rows]);
+  const markets=useMemo(()=>[...new Set(rows.flatMap(r=>r.prediction.picks.map(p=>p.market)))].sort(),[rows]);
+  const filtered=useMemo(()=>rows.filter(r=>{
+    const e=r.event, p=r.prediction, q=query.trim().toLocaleLowerCase("fr");
+    const searchable=[e.home,e.away,e.competitionName,e.competition,...p.picks.map(x=>x.label)].join(" ").toLocaleLowerCase("fr");
+    const date=dayKey(e.startsAt);
+    return (!q||searchable.includes(q))&&(state==="all"||r.outcome===state)&&(sport==="all"||e.sport===sport)&&(competition==="all"||e.competitionName===competition)&&(market==="all"||p.picks.some(x=>x.market===market))&&(!from||date>=from)&&(!to||date<=to);
+  }),[rows,query,state,sport,competition,market,from,to]);
+  const wins=filtered.filter(r=>r.outcome==="win").length, losses=filtered.filter(r=>r.outcome==="loss").length;
+  const decided=wins+losses, rate=decided?Math.round(wins/decided*100):0;
+  return <div className="history-page">
+    <div className="history-summary">
+      <div className="history-stat"><span>Matchs terminés</span><strong>{filtered.length}</strong></div>
+      <div className="history-stat"><span>Pronostics gagnés</span><strong className="history-win">{wins}</strong></div>
+      <div className="history-stat"><span>Pronostics perdus</span><strong className="history-loss">{losses}</strong></div>
+      <div className="history-stat"><span>Taux de réussite</span><strong>{decided?rate+" %":"—"}</strong></div>
+    </div>
+    <section className="history-filters" aria-label="Filtres de l'historique">
+      <input className="history-search" type="search" placeholder="Rechercher une équipe, un championnat…" value={query} onChange={e=>setQuery(e.target.value)} aria-label="Rechercher"/>
+      <select value={state} onChange={e=>setState(e.target.value)} aria-label="Résultat"><option value="all">Tous les résultats</option><option value="win">Gagnés</option><option value="loss">Perdus</option><option value="void">Annulés</option></select>
+      <select value={sport} onChange={e=>setSport(e.target.value)} aria-label="Sport"><option value="all">Tous les sports</option>{Object.entries(sports).map(([key,value])=><option key={key} value={key}>{value.name}</option>)}</select>
+      <select value={competition} onChange={e=>setCompetition(e.target.value)} aria-label="Championnat"><option value="all">Tous les championnats</option>{competitions.map(x=><option key={x} value={x}>{x}</option>)}</select>
+      <select value={market} onChange={e=>setMarket(e.target.value)} aria-label="Marché"><option value="all">Tous les marchés</option>{markets.map(x=><option key={x} value={x}>{marketNames[x]??x}</option>)}</select>
+      <label>Du <input type="date" value={from} onChange={e=>setFrom(e.target.value)} aria-label="Date de début"/></label>
+      <label>Au <input type="date" value={to} onChange={e=>setTo(e.target.value)} aria-label="Date de fin"/></label>
+      <button type="button" className="history-reset" onClick={()=>{setQuery("");setState("all");setSport("all");setCompetition("all");setMarket("all");setFrom("");setTo("");}}>Réinitialiser</button>
+    </section>
+    <div className="history-result-count">{filtered.length.toLocaleString("fr-FR")} rencontre(s) · Historique complet, sans limite de durée</div>
+    {filtered.length?<div className="history-cards">{filtered.map(({event:e,prediction:p,outcome:o})=><article className="history-card" key={e.id}>
+      <div className="history-card-head"><span>{sports[e.sport].icon} {e.competitionName}</span><span>{formatDate(e)}</span><b className={"pill out-"+o}>{labels[o]}</b></div>
+      <Link href={"/matches/"+e.id} className="history-match">
+        <div className="history-team">{e.home}</div><div className="history-score">{e.score?.[0]??"—"} <i>:</i> {e.score?.[1]??"—"}</div><div className="history-team">{e.away}</div>
+      </Link>
+      <div className="history-picks">{p.picks.map((pick,index)=>{const result=settle(e,pick);return <div className="history-pick" key={pick.market+"-"+index}><span><small>{marketNames[pick.market]??pick.market}</small><strong>{pick.label}</strong></span><b className={"pill out-"+result}>{labels[result]}</b></div>;})}</div>
+      <div className="history-card-foot"><span>Confiance avant match : {p.confidence}/100</span><Link href={"/matches/"+e.id}>Voir la fiche du match →</Link></div>
+    </article>)}</div>:<div className="empty"><h3>Aucun résultat trouvé</h3><p>Modifie les filtres ou réinitialise la recherche pour afficher les rencontres terminées disponibles.</p></div>}
+    <p className="notice">Seules les rencontres terminées avec un score enregistré sont affichées. Chaque marché est évalué séparément à partir du score final. Les résultats ne constituent pas une garantie de performance future.</p>
+  </div>;
 }
 export function Performance({rows}:{rows:Row[]}) {
   const [range,setRange]=useState<"7"|"30"|"90"|"all">("30");
