@@ -5,6 +5,7 @@ import { Heading, SectionTitle } from "@/components/money-ui";
 import { EventList } from "@/components/event-list";
 import { HistoryTable, Performance } from "@/components/performance";
 import { CombinationLab } from "@/components/combination-lab";
+import { NotificationSettings } from "@/components/match-notifications";
 export const dynamic="force-dynamic";
 export default async function Section({params}:{params:Promise<{section:string}>}) {
   const {section}=await params, items=upcoming(), past=history();
@@ -16,6 +17,7 @@ export default async function Section({params}:{params:Promise<{section:string}>
     <div className="stack">
       <section className="panel"><h2>Apparence</h2><p>Utilisez le bouton rond en haut à droite pour basculer entre le thème clair et le thème sombre. Votre choix est conservé sur cet appareil.</p></section>
       <section className="panel"><h2>Installation</h2><p>MONEY peut être installé comme application depuis le menu de votre navigateur lorsque l’option d’installation est disponible.</p></section>
+      <NotificationSettings/>
       <section className="panel"><h2>Données et confidentialité</h2><p>Les favoris et le thème sont conservés localement dans votre navigateur. Les estimations sont publiques et ne nécessitent pas de compte.</p></section>
       <section className="panel"><h2>Limites des estimations</h2><p>Les probabilités sont indicatives, peuvent être imprécises et ne garantissent aucun résultat. Les cotes ne sont pas inventées lorsqu’aucune source fiable ne les fournit.</p></section>
     </div></>;

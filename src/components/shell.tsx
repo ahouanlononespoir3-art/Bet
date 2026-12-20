@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Icon } from "./icons";
+import { MatchReminderRunner } from "./match-notifications";
 const nav=[["Accueil","/","home"],["En direct","/live","clock"],["Analyses","/analyses","chart"],["Combinés","/combines","layers"],["Historique","/historique","clock"],["Statistiques","/statistiques","bar"],["Favoris","/favoris","star"],["Sources","/sources","database"],["Réglages","/parametres","settings"],["À propos","/a-propos","info"]];
 export function Shell({children}:{children:React.ReactNode}) {
   const path=usePathname();
@@ -12,7 +13,7 @@ export function Shell({children}:{children:React.ReactNode}) {
   function toggle(){const next=!dark;setDark(next);localStorage.setItem("money-theme",next?"dark":"light");}
   const active=(href:string)=>href==="/"?path==="/":path===href||path.startsWith(href+"/")||(href==="/analyses"&&(path.startsWith("/sports/")||path.startsWith("/matches/")));
   const title=nav.find(n=>active(n[1]))?.[0]??(path==="/admin"?"Administration":"MONEY");
-  return <div className="app-frame">
+  return <div className="app-frame"><MatchReminderRunner/>
     <aside className="sidebar">
       <Link href="/" className="brand"><span className="brand-mark">M<span>.</span></span><span><strong>MONEY</strong><small>Analyse sportive</small></span></Link>
       <div className="side-label">Navigation</div>
