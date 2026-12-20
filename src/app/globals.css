@@ -393,3 +393,13 @@ html[data-density="compact"] .stack{gap:10px}
 .settings-note{font-size:12px;color:var(--muted);margin-top:10px}
 .settings-feedback{position:sticky;bottom:12px;padding:12px 14px;border-radius:10px;background:var(--accent);color:#fff;font-size:13px;box-shadow:0 5px 20px #0002}
 @media(max-width:520px){.settings-control{align-items:flex-start;flex-direction:column;gap:7px}.settings-control select{width:100%;max-width:none}.settings-actions>*{flex:1}.settings-actions button{min-height:42px}}
+
+
+/* About and transparency center */
+.about-steps,.about-list{display:grid;gap:11px;padding-left:22px;margin:14px 0;color:var(--text);line-height:1.65;font-size:13px}
+.about-steps li::marker{color:var(--accent);font-weight:800}
+.about-steps strong{color:var(--text)}
+.about-sports{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:15px 0}
+.about-sports span{padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:12px;font-weight:700}
+.about-disclaimer{font-size:11px;line-height:1.6;padding:0 3px}
+@media(max-width:650px){.about-sports{grid-template-columns:repeat(2,minmax(0,1fr))}.about-steps,.about-list{font-size:12px}}
