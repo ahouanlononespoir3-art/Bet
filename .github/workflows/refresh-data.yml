@@ -43,7 +43,7 @@ jobs:
           FOOTBALL_IMPORT_LEAGUES: ${{ vars.FOOTBALL_IMPORT_LEAGUES }}
           MONEY_TIPS_JSON_URLS: ${{ vars.MONEY_TIPS_JSON_URLS }}
           MONEY_TIP_SOURCE_WEIGHTS: ${{ vars.MONEY_TIP_SOURCE_WEIGHTS }}
-          ONE_XBET_FEED_COUNT: "50"
+          ONE_XBET_FEED_COUNT: "100"
       - name: Enregistrer le nouvel instantané
         run: |
           git config user.name "github-actions[bot]"
@@ -53,5 +53,14 @@ jobs:
             echo "Aucun changement à enregistrer."
           else
             git commit -m "data: actualisation des sources [skip ci]"
-            git push
+            branch="${GITHUB_REF_NAME}"
+            for attempt in 1 2 3; do
+              git fetch origin "${branch}"
+              git rebase "origin/${branch}"
+              if git push origin "HEAD:${branch}"; then
+                exit 0
+              fi
+              echo "Push refusé, nouvelle tentative après synchronisation (${attempt}/3)."
+            done
+            exit 1
           fi

@@ -6,7 +6,7 @@ MONEY lit les flux sportifs publics prématch et direct de 1xBet Bénin, sans co
 
 - Prématch : `/service-api/main-line-feed/v3/games1x2`
 - Direct : `/service-api/main-live-feed/v3/games1x2`
-- Limite de demande testée : 50 événements par flux. La limite peut être ajustée si le fournisseur renvoie une erreur HTTP.
+- Limite de demande testée : 100 événements par flux. La limite peut être ajustée si le fournisseur renvoie une erreur HTTP.
 - Variables facultatives : `ONE_XBET_FEED_URL`, `ONE_XBET_PREMATCH_FEED_URL`, `ONE_XBET_FEED_COUNT`.
 
 ## Données importées

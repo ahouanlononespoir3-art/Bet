@@ -81,7 +81,8 @@ async function sportsDbLogo(team: string, competition: string, sport: string) {
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const team = (params.get("team") ?? "").slice(0, 100);
-  const competition = (params.get("competition") ?? "").slice(0, 100);\n  const sport = (params.get("sport") ?? "football").slice(0, 40);
+  const competition = (params.get("competition") ?? "").slice(0, 100);
+  const sport = (params.get("sport") ?? "football").slice(0, 40);
   if (!team.trim()) return NextResponse.json({ logo: null });
   try {
     const response = await fetch(INDEX_URL, { next: { revalidate: 86400 }, headers: { Accept: "application/json" } });
