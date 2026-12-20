@@ -39,7 +39,7 @@ export const sports: Record<Sport, {name: string; icon: string; draw: boolean}> 
 };
 export function formatDate(e: MoneyEvent) {
   return new Intl.DateTimeFormat("fr-FR", e.timeKnown
-    ? { day:"numeric", month:"short", hour:"2-digit", minute:"2-digit", timeZone:"Europe/Paris" }
+    ? { day:"numeric", month:"short", hour:"2-digit", minute:"2-digit", timeZone:"Africa/Porto-Novo" }
     : { day:"numeric", month:"short", timeZone:"UTC" }).format(new Date(e.startsAt)) + (e.timeKnown ? "" : " · heure inconnue");
 }
 export function percent(n: number) { return Math.round(n * 100) + " %"; }

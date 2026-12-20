@@ -122,7 +122,7 @@ export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] 
   const warnings:string[]=[];
   if(sample<5) warnings.push("Historique trop limité : les probabilités sont fortement rapprochées d'une estimation neutre.");
   else if(sample<8) warnings.push("Échantillon encore réduit : interpréter les probabilités avec prudence.");
-  warnings.push("Les absences, blessures, compositions, météo et cotes ne sont pas intégrées faute de flux vérifiés.");
+  warnings.push("Les cotes 1xBet disponibles sont affichées comme référence de marché et utilisées pour calculer les cotes combinées; elles ne modifient pas les probabilités MONEY. Les absences, blessures, compositions et météo ne sont pas intégrées faute de flux vérifiés.");
   if(!external.length) warnings.push("Aucun pronostic externe indépendant vérifié n'a été reçu pour cette rencontre.");
   return {eventId:event.id,generatedAt:now.toISOString(),picks,outcomes:result,confidence,sample,agreement,votes:valid,
     dataQuality:sample>=10?"good":sample>=5?"medium":"low",
