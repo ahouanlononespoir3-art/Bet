@@ -16,6 +16,7 @@ type LiveMatch = {
   eventSources: string[];
   sourceLinks?: { name: string; url: string }[];
   detailAvailable?: boolean;
+  scoreConflict?: boolean;
   goalEvents: { player: string; minute: string }[];
 };
 type Feed = { source: string; sourceUrl: string; sources?: { name: string; url: string }[]; updatedAt: string; refreshSeconds: number; matches: LiveMatch[] };
@@ -85,7 +86,7 @@ export function LiveScores() {
     <div className="live-toolbar panel">
       <div>
         <strong>{feed?.matches.length ?? 0} rencontres en direct</strong>
-        <p className="muted">Scores et phases de jeu actualisés automatiquement toutes les 30 secondes.</p>
+        <p className="muted">1xBet en source principale, autres sources utilisées pour vérifier les scores · actualisation toutes les 15 secondes.</p>
       </div>
       <label className="live-filter">Compétition
         <select value={competition} onChange={(event) => setCompetition(event.target.value)}>
@@ -110,7 +111,8 @@ export function LiveScores() {
         </div>
         <p className="live-halftime">
           {match.halfTimeScore ? `Mi-temps : ${match.halfTimeScore[0]} – ${match.halfTimeScore[1]}` : "Score courant"}
-          {match.eventSources.length > 1 && <> · recoupé par {match.eventSources.length} sources</>}
+          {match.eventSources.length > 1 && <> · confirmé par {match.eventSources.length} sources</>}
+          {match.scoreConflict && <> · <strong>écart de score entre sources</strong></>}
         </p>
         {match.sourceLinks && <p className="live-match-sources">Sources : {match.sourceLinks.map((source, index) => <span key={source.name}>
           {index > 0 && " · "}{source.name}
@@ -151,7 +153,7 @@ export function LiveScores() {
       </article>)}
     </div>}
 
-    <p className="live-attribution">Sources des scores : {(feed?.sources ?? [{ name: "PariFoot", url: feed?.sourceUrl ?? "https://www.parifoot.com/live/" }]).map((source, index) => <span key={source.name}>
+    <p className="live-attribution">Source principale 1xBet · vérifications : {(feed?.sources ?? [{ name: "PariFoot", url: feed?.sourceUrl ?? "https://www.parifoot.com/live/" }]).map((source, index) => <span key={source.name}>
       {index > 0 && " · "}{source.name}
     </span>)}
       {feed && <> · dernière lecture {new Date(feed.updatedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Europe/Paris" })} (Paris)</>}
