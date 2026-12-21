@@ -31,6 +31,8 @@ export function history(now = new Date()) {
   return data.forecasts.flatMap(prediction => {
     const event = events.get(prediction.eventId);
     if (!event || event.status !== "finished") return [];
+    const score = event.score;
+    if (!score || !Number.isFinite(score[0]) || !Number.isFinite(score[1])) return [];
     const kickoff = Date.parse(event.startsAt);
     if (!Number.isFinite(kickoff) || kickoff > now.getTime()) return [];
     return [{event, prediction, outcome: settle(event, prediction.picks[0])}];
