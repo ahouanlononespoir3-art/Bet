@@ -580,5 +580,22 @@ for row in xbet_events:
 providers.extend(xbet_providers)
 
 external_tips, external_providers = load_external_tips(list(events.values()), STAMP)
+try:
+    from authorised_site_tips import collect_authorised_site_tips
+    site_tips, site_providers = collect_authorised_site_tips(list(events.values()), STAMP)
+    existing = {(tip.get("eventId"), tip.get("source"), tip.get("market"), tip.get("selection")) for tip in external_tips}
+    for tip in site_tips:
+        tip["weight"] = 1.0
+        key = (tip.get("eventId"), tip.get("source"), tip.get("market"), tip.get("selection"))
+        if key not in existing:
+            external_tips.append(tip)
+            existing.add(key)
+    external_providers.extend(site_providers)
+except Exception as exc:
+    external_providers.append({
+        "id": "external-site-collectors", "name": "Collecteurs de sites autorisés",
+        "url": "", "count": 0, "state": "error", "checkedAt": STAMP,
+        "detail": f"Collecte suspendue ({type(exc).__name__})."
+    })
 providers.extend(external_providers)
 print(json.dumps({"updatedAt":STAMP,"events":list(events.values()),"forecasts":[],"externalTips":external_tips,"providers":providers,"bookmakerOdds":bookmaker_odds},ensure_ascii=False))

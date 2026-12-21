@@ -8,6 +8,11 @@ import {sports,percent} from "@/lib/money/types";
 type Props={providers:Provider[];tips:ExternalTip[];events:MoneyEvent[];updatedAt:string};
 const stateLabel:Record<Provider["state"],string>={ok:"Disponible au dernier relevé",limited:"Quota atteint",error:"Erreur au dernier relevé",disabled:"Non configurée"};
 const sportNames=(values:string[])=>values.map(value=>sports[value as keyof typeof sports]?.name??value).join(", ");
+const publicPredictionSources=[
+ {name:"Forebet",detail:"Pronostics statistiques et probabilités — principalement football, avec d’autres sports.",url:"https://www.forebet.com/football-predictions?lang=en"},
+ {name:"SportyTrader",detail:"Pronostics éditoriaux et analyses sur plusieurs sports.",url:"https://www.sportytrader.com/pronostics/"},
+ {name:"Rue des Joueurs",detail:"Pronostics et analyses football, tennis, basket, rugby et autres sports.",url:"https://www.ruedesjoueurs.com/component/content/category/408-football.html"},
+];
 
 export function SourcesDashboard({providers,tips,events,updatedAt}:Props){
  const [query,setQuery]=useState("");
