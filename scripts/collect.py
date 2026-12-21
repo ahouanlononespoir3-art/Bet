@@ -150,7 +150,7 @@ def safe_request_error(exc):
         return f"HTTP {exc.code}.{detail}"
     if isinstance(exc,urllib.error.URLError): return f"Connexion impossible ({type(exc.reason).__name__})."
     return f"Erreur de traitement ({type(exc).__name__})."
-def add(sport,league,league_name,home,away,start,known,status,score,source, existing_only=False):
+def add(sport,league,league_name,home,away,start,known,status,score,source, existing_only=False, home_logo=None, away_logo=None):
     if not home or not away or home==away: return
     try: parsed=dt.datetime.fromisoformat(start.replace("Z","+00:00"))
     except (ValueError,TypeError): return
@@ -164,11 +164,15 @@ def add(sport,league,league_name,home,away,start,known,status,score,source, exis
         events[ident]={"id":ident,"sport":sport,"competition":league,"competitionName":league_name,
             "home":home,"away":away,"startsAt":start,"timeKnown":known,"status":status,"sources":[source]}
         if score is not None: events[ident]["score"]=score
+        if isinstance(home_logo,str) and home_logo.startswith("https://"): events[ident]["homeLogo"]=home_logo
+        if isinstance(away_logo,str) and away_logo.startswith("https://"): events[ident]["awayLogo"]=away_logo
     else:
         e=events[ident]
         if source not in e["sources"]: e["sources"].append(source)
         if known and not e["timeKnown"]: e["startsAt"],e["timeKnown"]=start,True
         if score is not None: e["score"],e["status"]=score,status
+        if not e.get("homeLogo") and isinstance(home_logo,str) and home_logo.startswith("https://"): e["homeLogo"]=home_logo
+        if not e.get("awayLogo") and isinstance(away_logo,str) and away_logo.startswith("https://"): e["awayLogo"]=away_logo
 def report(id,name,url,count,state,detail):
     providers.append(dict(id=id,name=name,url=url,count=count,state=state,detail=detail,checkedAt=STAMP))
 
@@ -361,7 +365,7 @@ if api_key:
                 status=(fixture.get("status") or {}).get("short","")
                 score=[goals["home"],goals["away"]] if status in {"FT","AET","PEN"} and goals.get("home") is not None and goals.get("away") is not None else None
                 code={"Premier League":"epl","Bundesliga":"bl1","La Liga":"laliga","Serie A":"seriea","Ligue 1":"ligue1"}.get(comp.get("name"))
-                if code: add("football",code,comp.get("name"),home["name"],away["name"],fixture["date"],True,"finished" if score else "scheduled",score,"api-football",True); n+=1
+                if code: add("football",code,comp.get("name"),home["name"],away["name"],fixture["date"],True,"finished" if score else "scheduled",score,"api-football",True,home.get("logo"),away.get("logo")); n+=1
         except Exception as exc:
             state="limited" if isinstance(exc,urllib.error.HTTPError) and exc.code==429 else "error"
             detail="Quota API atteint." if state=="limited" else safe_request_error(exc)
@@ -438,7 +442,8 @@ if api_key:
                 event=normalize_nba_game(row) if source_id=="api-sports-nba" else normalize_mma_fight(row) if source_id=="api-sports-mma" else normalize_game(row,sport)
                 if not event: continue
                 add(sport,event["competition"],event["competitionName"],event["home"],event["away"],event["startsAt"],
-                    event["timeKnown"],event["status"],event["score"],source_id)
+                    event["timeKnown"],event["status"],event["score"],source_id,
+                    home_logo=event.get("homeLogo"),away_logo=event.get("awayLogo"))
                 count+=1
             detail=f"{count} événements de la saison {used_season} reçus."
             if used_season!=seasons[0]: detail+=f" Repli sur une saison antérieure autorisée par le plan gratuit."

@@ -226,11 +226,15 @@ def normalize_game(game: Any, sport: str) -> dict[str, Any] | None:
         event_status = "scheduled"
         score = None
 
+    home_logo = home.get("logo") if isinstance(home, dict) else None
+    away_logo = away.get("logo") if isinstance(away, dict) else None
     return {
         "competition": competition,
         "competitionName": label,
         "home": home_name.strip(),
         "away": away_name.strip(),
+        "homeLogo": home_logo if isinstance(home_logo, str) and home_logo.startswith("https://") else None,
+        "awayLogo": away_logo if isinstance(away_logo, str) and away_logo.startswith("https://") else None,
         "startsAt": starts_at,
         "timeKnown": time_known,
         "status": event_status,

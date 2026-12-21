@@ -2,7 +2,16 @@ import { NextResponse } from "next/server";
 
 export const revalidate = 86400;
 const INDEX_URL = "https://www.footylogos.com/data/crests/index.json";
-const SPORTS_DB_URL = "https://www.thesportsdb.com/api/v1/json/3/searchteams.php";
+const SPORTS_DB_URL = "https://www.thesportsdb.com/api/v1/json/123/";
+const SPORTS_DB_LEAGUES: Record<string, string> = {
+  "premier league": "English_Premier_League", "english premier league": "English_Premier_League",
+  "la liga": "Spanish_La_Liga", "laliga": "Spanish_La_Liga", "spanish la liga": "Spanish_La_Liga",
+  "bundesliga": "German_Bundesliga", "german bundesliga": "German_Bundesliga",
+  "serie a": "Italian_Serie_A", "italian serie a": "Italian_Serie_A",
+  "ligue 1": "French_Ligue_1", "french ligue 1": "French_Ligue_1",
+  "eredivisie": "Dutch_Eredivisie", "primeira liga": "Portuguese_Primeira_Liga",
+  "nba": "NBA", "nhl": "NHL", "mlb": "MLB",
+};
 const SPORT_NAMES: Record<string, string[]> = {
   football: ["soccer"], basketball: ["basketball"], tennis: ["tennis"], baseball: ["baseball"],
   hockey: ["ice hockey", "hockey"], "american-football": ["american football"],
@@ -56,8 +65,12 @@ async function sportsDbLogo(team: string, competition: string, sport: string): P
   const allowedSports = SPORT_NAMES[sport] ?? [];
   if (!allowedSports.length) return null;
   try {
-    const url = new URL(SPORTS_DB_URL);
-    url.searchParams.set("t", team);
+    const league = SPORTS_DB_LEAGUES[normalize(competition)];
+    // The free searchteams endpoint is intentionally restricted to a single demo result.
+    // Search the teams in the known competition instead, then match the exact club name.
+    if (!league) return null;
+    const url = new URL("search_all_teams.php", SPORTS_DB_URL);
+    url.searchParams.set("l", league);
     const response = await fetch(url, { next: { revalidate: 86400 }, headers: { Accept: "application/json" }, signal: AbortSignal.timeout(6500) });
     if (!response.ok) return null;
     const payload = await response.json() as { teams?: JsonRecord[] | null };

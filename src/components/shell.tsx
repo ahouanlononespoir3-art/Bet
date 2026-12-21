@@ -156,7 +156,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
         <main className="content">{children}</main>
         <footer className="footer">MONEY · Estimations statistiques · 18+ · <Link href="/a-propos">Jeu responsable</Link>
-          <span className="logo-credit">Logos de football provenant de <a href="https://www.footylogos.com" target="_blank" rel="noreferrer">FootyLogos</a>. Les marques restent la propriété de leurs titulaires.</span>
         </footer>
       </div>
 

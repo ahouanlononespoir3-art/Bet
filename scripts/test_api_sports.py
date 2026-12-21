@@ -18,6 +18,32 @@ class ApiSportsNormalizationTests(unittest.TestCase):
         self.assertEqual(event["status"], "finished")
         self.assertTrue(event["timeKnown"])
 
+    def test_normalized_team_logo_urls_are_preserved_for_frontend(self):
+        event = normalize_game({
+            "date": "2026-12-22T18:00:00+00:00",
+            "status": {"short": "NS", "long": "Not Started"},
+            "league": {"id": 39, "name": "Premier League"},
+            "teams": {
+                "home": {"name": "Arsenal", "logo": "https://media.api-sports.io/football/teams/42.png"},
+                "away": {"name": "Chelsea", "logo": "https://media.api-sports.io/football/teams/49.png"},
+            },
+        }, "football")
+        self.assertEqual(event["homeLogo"], "https://media.api-sports.io/football/teams/42.png")
+        self.assertEqual(event["awayLogo"], "https://media.api-sports.io/football/teams/49.png")
+
+    def test_team_logo_urls_reject_non_https_values(self):
+        event = normalize_game({
+            "date": "2026-12-22T18:00:00+00:00",
+            "status": {"short": "NS", "long": "Not Started"},
+            "league": {"id": 39, "name": "Premier League"},
+            "teams": {
+                "home": {"name": "Arsenal", "logo": "javascript:alert(1)"},
+                "away": {"name": "Chelsea", "logo": "http://example.com/chelsea.png"},
+            },
+        }, "football")
+        self.assertIsNone(event["homeLogo"])
+        self.assertIsNone(event["awayLogo"])
+
     def test_api_nba_v2_visitors_points_and_nested_date_shape(self):
         event = normalize_nba_game({
             "date": {"start": "2026-12-18T01:30:00.000Z"},

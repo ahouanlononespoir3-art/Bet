@@ -2,7 +2,7 @@ export type Sport = "football" | "basketball" | "tennis" | "baseball" | "hockey"
 export type EventStatus = "scheduled" | "finished" | "postponed";
 export type MoneyEvent = {
   id: string; sport: Sport; competition: string; competitionName: string;
-  home: string; away: string; startsAt: string; timeKnown: boolean;
+  home: string; away: string; homeLogo?: string; awayLogo?: string; startsAt: string; timeKnown: boolean;
   status: EventStatus; score?: [number, number]; sources: string[];
 };
 export type Pick = { market: "result" | "double" | "total25" | "btts" | "total" | "handicap"; selection: string; label: string; probability: number };

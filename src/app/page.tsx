@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { upcoming, data, history } from "@/lib/money/data";
+import { upcoming, history } from "@/lib/money/data";
 import { sports, percent, formatDate } from "@/lib/money/types";
 import type { Sport } from "@/lib/money/types";
 import { Empty, SectionTitle } from "@/components/money-ui";
@@ -17,9 +17,6 @@ export default function Home(){
  const tomorrowItems=items.filter(x=>dayKey(x.event.startsAt)===dayKey(tomorrow));
  const ranked=items.map(item=>({item,pick:bestPick(item)})).filter(x=>x.pick).sort((a,b)=>b.pick.probability-a.pick.probability||b.item.prediction.confidence-a.item.prediction.confidence);
  const best=ranked[0],settled=history().filter(x=>x.outcome==="win"||x.outcome==="loss"),wins=settled.filter(x=>x.outcome==="win").length;
- const active=[...new Set(items.map(x=>x.event.sport))],providers=data.providers??[],issues=providers.filter(x=>x.state==="error"||x.state==="limited").length;
- const odds=(data.bookmakerOdds??[]).filter(x=>x.status==="active"&&x.odds>1).length;
- const updated=data.updatedAt?new Date(data.updatedAt):null;
  return <>
  <div className="page-heading home-heading"><p className="eyebrow">Votre centre sportif</p><h1>Accueil MONEY</h1><p className="lead">Les informations essentielles pour commencer votre journée sportive.</p></div>
  <section className="home-featured"><div className="home-featured-top"><span className="hero-label"><Icon name="chart"/> MEILLEUR PRONOSTIC DISPONIBLE</span><span className="home-featured-date">{best?formatDate(best.item.event):"En attente"}</span></div>
@@ -42,8 +39,5 @@ export default function Home(){
  <Link href="/combines" className="home-shortcut"><span className="home-shortcut-icon">▦</span><span><strong>Combinés</strong><small>Retrouver les sélections combinées</small></span><b>Ouvrir →</b></Link>
  <Link href="/historique" className="home-shortcut"><span className="home-shortcut-icon">◷</span><span><strong>Historique</strong><small>Consulter les résultats</small></span><b>Ouvrir →</b></Link></section>
  <section><SectionTitle title="Explorer les sports"/><div className="sport-grid">{(Object.entries(sports) as [Sport,typeof sports[Sport]][]).map(([key,s])=><Link key={key} href={"/sports/"+key} className="sport-tile"><span className="sport-icon">{s.icon}</span><span><strong>{s.name}</strong><small>{items.filter(x=>x.event.sport===key).length} à venir</small></span><Icon name="arrow"/></Link>)}</div></section>
- <section className="home-data-status"><div><span className={"home-status-indicator "+(issues?"is-warning":"")}/><span><strong>État des sources</strong><small>{issues?issues+" source(s) à vérifier":providers.length+" source(s) suivie(s)"}</small></span><Link href="/sources">Détails →</Link></div>
- <div><span className="home-status-indicator"/><span><strong>Cotes 1xBet</strong><small>{odds?odds+" cotes actives reçues":"Aucune cote active disponible"}</small></span><Link href="/sources">Sources →</Link></div>
- <p>Dernière collecte : {updated?updated.toLocaleString("fr-FR",{timeZone:"Africa/Porto-Novo"}):"indisponible"} · Heure du Bénin</p></section>
  </>;
 }

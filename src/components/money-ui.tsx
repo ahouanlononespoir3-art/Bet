@@ -18,7 +18,7 @@ export function OddsInline({eventId,odds}:{eventId:string;odds:BookmakerOdd[]}) 
  const fallbackMarket=active.reduce((best,o)=>!best||Date.parse(o.updatedAt)>Date.parse(best.updatedAt)?o:best,undefined as BookmakerOdd|undefined);
  const fallback=fallbackMarket?active.filter(o=>o.marketId===fallbackMarket.marketId&&o.market===fallbackMarket.market&&o.line===fallbackMarket.line).sort((a,b)=>a.selection.localeCompare(b.selection,"fr")).slice(0,3).map(odd=>({label:odd.selection,odd})):[];
  const shown=main.length?main:fallback;
- return <div className="odds-inline" aria-label="Cotes 1xBet"><span className="odds-inline-title">1xBet</span>{shown.map(({label,odd})=><span className="odds-inline-value" key={odd.id}><small>{label}</small><b>{odd.odds.toFixed(2)}</b></span>)}<span className="odds-inline-count">{active.length} cotes</span></div>;
+ return <div className="odds-inline" aria-label="Cotes disponibles"><span className="odds-inline-title">Cotes</span>{shown.map(({label,odd})=><span className="odds-inline-value" key={odd.id}><small>{label}</small><b>{odd.odds.toFixed(2)}</b></span>)}<span className="odds-inline-count">{active.length} cotes</span></div>;
 }
 
 export function BookmakerMarkets({eventId,odds}:{eventId:string;odds:BookmakerOdd[]}) {
@@ -40,9 +40,9 @@ export function BookmakerMarkets({eventId,odds}:{eventId:string;odds:BookmakerOd
   const bt=Math.max(...b[1].map(x=>Date.parse(x.updatedAt)));
   return bt-at;
  });
- if(!markets.length) return <div className="bookmaker-empty">Aucune cote 1xBet active reçue pour ce match lors de la dernière collecte.</div>;
+ if(!markets.length) return <div className="bookmaker-empty">Aucune cote active reçue pour ce match lors de la dernière collecte.</div>;
  return <div className="bookmaker-markets">
-  <div className="bookmaker-markets-top"><div><strong>1xBet</strong><small>Marchés et cotes disponibles</small></div><span>{latestBySelection.size} cotes</span></div>
+  <div className="bookmaker-markets-top"><div><strong>Cotes disponibles</strong><small>Marchés et sélections</small></div><span>{latestBySelection.size} cotes</span></div>
   {markets.map(([key,rows])=><section className="bookmaker-market" key={key}>
    <div className="bookmaker-market-heading"><strong>{rows[0].market}{rows[0].line?" · "+rows[0].line:""}</strong><span>{rows.length} choix</span></div>
    <div className="bookmaker-outcomes">{rows.sort((a,b)=>a.selection.localeCompare(b.selection,"fr")).map(odd=><div className="bookmaker-outcome" key={odd.id}>
@@ -50,7 +50,7 @@ export function BookmakerMarkets({eventId,odds}:{eventId:string;odds:BookmakerOd
    </div>)}</div>
    <div className="bookmaker-market-updated">Mis à jour : {new Date(Math.max(...rows.map(x=>Date.parse(x.updatedAt)))).toLocaleString("fr-FR",{timeZone:"Africa/Porto-Novo"})}</div>
   </section>)}
-  <p className="bookmaker-disclaimer">Cotes décimales indicatives provenant du flux public 1xBet. La probabilité implicite est brute et inclut la marge du bookmaker ; elle ne représente pas la probabilité estimée par MONEY. Aucun pari n’est placé depuis MONEY.</p>
+  <p className="bookmaker-disclaimer">Cotes décimales indicatives. La probabilité implicite est brute et inclut la marge du bookmaker ; elle ne représente pas la probabilité estimée par MONEY. Aucun pari n’est placé depuis MONEY.</p>
  </div>;
 }
 export function MatchCard({item,bookmakerOdds=[]}:{item:Item;bookmakerOdds?:BookmakerOdd[]}) {

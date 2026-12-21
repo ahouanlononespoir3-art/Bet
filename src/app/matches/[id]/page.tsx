@@ -33,7 +33,6 @@ export default async function Match({params}:{params:Promise<{id:string}>}) {
   const {id}=await params, e=data.events.find(x=>x.id===id);
   if(!e) notFound();
   const p=data.forecasts.find(x=>x.eventId===id)??analyze(e,data.events);
-  const externalTips=(data.externalTips??[]).filter(t=>t.eventId===id);
   const bookmakerOdds=Array.from(new Map(
     (data.bookmakerOdds??[]).filter(odd=>odd.eventId===id)
       .sort((a,b)=>Date.parse(a.updatedAt)-Date.parse(b.updatedAt))
@@ -52,13 +51,13 @@ export default async function Match({params}:{params:Promise<{id:string}>}) {
     <div className="match-detail-heading"><Heading kicker={sports[e.sport].name+" · "+e.competitionName} title="Fiche du match" description={formatDate(e)}/><FavoriteButton id={e.id}/></div>
 
     <section className="match-score-card">
-      <div className="match-team"><TeamLogo team={e.home} competition={e.competitionName} sport={e.sport} size={68}/><strong>{e.home}</strong></div>
+      <div className="match-team"><TeamLogo team={e.home} competition={e.competitionName} sport={e.sport} size={68} logoUrl={e.homeLogo}/><strong>{e.home}</strong></div>
       <div className="match-score-center">
         <div className="match-score">{finished?e.score?.join(" – "):"VS"}</div>
         <span className="match-fulltime">{scoreStatus}</span>
         <span className="match-competition">{e.competitionName}</span>
       </div>
-      <div className="match-team"><TeamLogo team={e.away} competition={e.competitionName} sport={e.sport} size={68}/><strong>{e.away}</strong></div>
+      <div className="match-team"><TeamLogo team={e.away} competition={e.competitionName} sport={e.sport} size={68} logoUrl={e.awayLogo}/><strong>{e.away}</strong></div>
     </section>
 
     <section className="best-prediction-card">
@@ -104,18 +103,10 @@ export default async function Match({params}:{params:Promise<{id:string}>}) {
         <section className="panel"><h2>Forme récente</h2>{past.length?past.map(x=><div className="market-row" key={x.id}><span>{x.home} — {x.away}</span><b>{x.score?.join(" – ")}</b></div>):<p className="muted">Historique insuffisant pour ces équipes.</p>}</section>
       </div>
       <div className="stack">
-        <section className="panel"><h2>Comparateur des sources</h2><p className="muted">Avis des modèles MONEY et des pronostiqueurs externes.</p>
-          {p.votes.length?p.votes.map(v=><div key={v.source} className="market-row"><span>{v.source}</span><b>{{home:e.home,draw:"Nul",away:e.away}[v.selection]??v.selection}</b></div>):<p className="muted">Aucun avis externe reçu.</p>}
-          <p className="muted">Accord avec le choix principal · {p.agreement===null?"indisponible":percent(p.agreement)}</p>
-        </section>
-        <section className="panel bookmaker-panel"><h2>Marchés et cotes 1xBet</h2>
-          <p className="muted">Retrouvez les différents marchés et leurs sélections comme sur un bookmaker.</p>
+        <section className="panel bookmaker-panel"><h2>Marchés et cotes disponibles</h2>
+          <p className="muted">Consultez les marchés et les sélections actuellement disponibles pour cette rencontre.</p>
           <BookmakerMarkets eventId={e.id} odds={bookmakerOdds}/>
         </section>
-        <section className="panel"><h2>Pronostics externes</h2>
-          {externalTips.length?externalTips.map((tip,i)=><div className="market-row" key={i}><span><small>{tip.market.toUpperCase()} · {tip.source}</small><strong>{tip.label||tip.selection}</strong><small>{tip.publishedAt?"Publié le "+new Date(tip.publishedAt).toLocaleString("fr-FR"):"Date de publication non communiquée"}</small>{tip.url?<a className="text-link" href={tip.url} target="_blank" rel="noreferrer">Voir la source ↗</a>:null}</span><b>{tip.probability===null?"—":percent(tip.probability)}</b></div>):<p className="muted">Aucun pronostic externe vérifié pour cette rencontre. Les flux configurés apparaîtront ici après la prochaine collecte.</p>}
-        </section>
-        <section className="panel"><h2>Provenance des données</h2><p>{e.sources.join(" · ")}</p><p className="muted">Sources de résultats et données du match.</p><Link href="/sources" className="text-link">Voir les sources →</Link></section>
       </div>
     </div>
   </div>;

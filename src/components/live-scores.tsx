@@ -106,7 +106,7 @@ export function LiveScores() {
       <div className="live-toolbar-heading">
         <div>
           <strong className="live-total">{counts.all} rencontres suivies</strong>
-          <p className="muted">Scores publics · 1xBet en source principale, vérifications secondaires lorsqu’elles sont disponibles.</p>
+          <p className="muted">Scores en direct · actualisation automatique.</p>
           <p className="live-updated" aria-live="polite">
             {timeLabel ? `Dernière lecture : ${timeLabel} (heure du Bénin)` : "En attente de la première lecture"}
             {stale && <span className="live-stale"> · données potentiellement anciennes</span>}
@@ -144,7 +144,7 @@ export function LiveScores() {
     {loading && !feed && <div className="panel muted" role="status">Chargement des scores en direct…</div>}
     {!loading && matches.length === 0 && <div className="panel live-empty">
       <strong>{query || competition !== "Toutes" || status !== "all" ? "Aucune rencontre ne correspond aux filtres." : "Aucune rencontre disponible pour le moment."}</strong>
-      <p className="muted">Les matchs apparaissent uniquement lorsqu’une source publique fournit des données exploitables.</p>
+      <p className="muted">Les rencontres apparaissent dès que des scores actualisés sont disponibles.</p>
       {(query || competition !== "Toutes" || status !== "all") && <button type="button" className="live-reset" onClick={() => { setQuery(""); setCompetition("Toutes"); setStatus("all"); }}>Effacer les filtres</button>}
     </div>}
 
@@ -159,11 +159,9 @@ export function LiveScores() {
           <div className="live-team"><TeamLogo team={match.away} competition={match.competition} sport="football" size={34}/><strong>{match.away}</strong></div>
         </div>
         <p className="live-halftime">
-          {match.halfTimeScore ? `Mi-temps : ${match.halfTimeScore[0]} – ${match.halfTimeScore[1]}` : "Score fourni par la source"}
-          {match.eventSources.length > 1 && <> · vérifié par {match.eventSources.length} sources</>}
-          {match.scoreConflict && <> · <strong className="live-conflict">⚠ Scores divergents entre les sources</strong></>}
+          {match.halfTimeScore ? `Mi-temps : ${match.halfTimeScore[0]} – ${match.halfTimeScore[1]}` : "Score actualisé"}
+          {match.scoreConflict && <> · <strong className="live-conflict">⚠ Incohérence détectée dans le score</strong></>}
         </p>
-        {match.sourceLinks && <p className="live-match-sources">Sources : {match.sourceLinks.map((source, index) => <span key={source.name}>{index > 0 && " · "}{source.name}</span>)}</p>}
         {match.goalEvents.length > 0 && <ul className="live-goals" aria-label="Buts">{match.goalEvents.map((goal, index) => <li key={`${goal.player}-${goal.minute}-${index}`}>⚽ {goal.player} · {goal.minute}</li>)}</ul>}
         {match.detailAvailable !== false && <button className="live-details-toggle" type="button" aria-expanded={expandedId === match.id}
           onClick={() => expandedId === match.id ? setExpandedId(null) : void loadDetails(match)}>
@@ -182,15 +180,12 @@ export function LiveScores() {
               <div className="live-detail-stats-head"><strong>{match.home}</strong><span>Statistique</span><strong>{match.away}</strong></div>
               {details[match.id].stats.map((stat) => <div className="live-detail-stat" key={stat.label}><strong>{stat.home}</strong><span>{stat.label}</span><strong>{stat.away}</strong></div>)}
             </div>}
-            {details[match.id].events.length === 0 && details[match.id].stats.length === 0 && <p className="muted">La source ne fournit actuellement aucun événement ni statistique détaillée pour ce match.</p>}
-            <p className="live-detail-source">Données : {details[match.id].source || "1xBet"} · {new Date(details[match.id].updatedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Porto-Novo" })} (Bénin)</p>
+            {details[match.id].events.length === 0 && details[match.id].stats.length === 0 && <p className="muted">Aucun événement ni statistique détaillée n’est actuellement disponible pour ce match.</p>}
+            <p className="live-detail-source">Actualisé à {new Date(details[match.id].updatedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Porto-Novo" })} (Bénin)</p>
           </>}
         </div>}
       </article>)}
     </div>}
-    <p className="live-attribution">Sources consultées : {(feed?.sources ?? []).map((source, index) => <span key={source.name}>{index > 0 && " · "}{source.name}</span>)}
-      {feed?.sources?.length === 0 && "Aucune source n’a confirmé sa disponibilité."}
-      {feed && <> · intervalle automatique : {feed.refreshSeconds || 30} s</>}
-    </p>
+    <p className="live-attribution">Actualisation automatique toutes les {feed?.refreshSeconds || 30} secondes.</p>
   </div>;
 }
