@@ -5,6 +5,11 @@ import type { MoneyEvent, Prediction } from "@/lib/money/types";
 import { formatDate, sports } from "@/lib/money/types";
 import { settle } from "@/lib/money/engine";
 type Row={event:MoneyEvent;prediction:Prediction;outcome:"win"|"loss"|"pending"|"void"};
+type PerformanceRow={
+  event:Pick<MoneyEvent,"id"|"sport"|"competitionName"|"startsAt"|"score"|"status"|"home"|"away">;
+  prediction:Pick<Prediction,"confidence"|"picks"|"votes">;
+  outcome:"win"|"loss"|"pending"|"void";
+};
 const labels={win:"Gagné",loss:"Perdu",pending:"En attente",void:"Annulé"};
 const marketNames:Record<string,string>={result:"Résultat",double:"Double chance",total25:"Total 2,5 buts",btts:"Les deux équipes marquent",total:"Total",handicap:"Handicap"};
 const dayKey=(value:string)=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Porto-Novo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(value));
@@ -49,19 +54,19 @@ export function HistoryTable({rows}:{rows:Row[]}) {
     <p className="notice">Seules les rencontres terminées avec un score enregistré sont affichées. Chaque marché est évalué séparément à partir du score final. Les résultats ne constituent pas une garantie de performance future.</p>
   </div>;
 }
-export function Performance({rows,externalTipCount=0}:{rows:Row[];externalTipCount?:number}) {
+export function Performance({rows,externalTipCount=0}:{rows:PerformanceRow[];externalTipCount?:number}) {
   const [range,setRange]=useState<"7"|"30"|"90"|"all">("all");
   const [sport,setSport]=useState("all"),[competition,setCompetition]=useState("all"),[market,setMarket]=useState("all");
   const cutoff=range==="all"?0:Date.now()-Number(range)*86400000;
   const competitions=useMemo(()=>[...new Set(rows.map(r=>r.event.competitionName))].sort((a,b)=>a.localeCompare(b,"fr")),[rows]);
   const markets=useMemo(()=>[...new Set(rows.flatMap(r=>r.prediction.picks.map(p=>p.market)))].sort(),[rows]);
   const scoped=rows.filter(r=>Date.parse(r.event.startsAt)>=cutoff&&(sport==="all"||r.event.sport===sport)&&(competition==="all"||r.event.competitionName===competition));
-  const primary=scoped.flatMap(r=>{const selected=market==="all"?r.prediction.picks[0]:r.prediction.picks.find(p=>p.market===market);return selected?[{...r,selectedPick:selected,selectedOutcome:market==="all"?r.outcome:settle(r.event,selected)}]:[];});
+  const primary=scoped.flatMap(r=>{const selected=market==="all"?r.prediction.picks[0]:r.prediction.picks.find(p=>p.market===market);return selected?[{...r,selectedPick:selected,selectedOutcome:market==="all"?r.outcome:settle(r.event as MoneyEvent,selected)}]:[];});
   const settled=primary.filter(r=>r.selectedOutcome==="win"||r.selectedOutcome==="loss");
   const wins=settled.filter(r=>r.selectedOutcome==="win").length, losses=settled.length-wins;
   const voids=primary.filter(r=>r.selectedOutcome==="void").length, pending=primary.filter(r=>r.selectedOutcome==="pending").length;
   const rate=settled.length?Math.round(wins/settled.length*100):null;
-  const byPick=scoped.flatMap(row=>row.prediction.picks.filter(p=>market==="all"||p.market===market).map(p=>({row,p,outcome:settle(row.event,p)})));
+  const byPick=scoped.flatMap(row=>row.prediction.picks.filter(p=>market==="all"||p.market===market).map(p=>({row,p,outcome:settle(row.event as MoneyEvent,p)})));
   const pickSettled=byPick.filter(x=>x.outcome==="win"||x.outcome==="loss");
   
   const group=(label:string,items:{name:string;win:boolean}[],minimum=20)=><section className="panel"><h2>{label}</h2>{items.length?[...new Set(items.map(x=>x.name))].sort((a,b)=>a.localeCompare(b,"fr")).map(name=>{

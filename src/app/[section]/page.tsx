@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { data, upcoming, history } from "@/lib/money/data";
 import { Heading } from "@/components/money-ui";
@@ -8,13 +9,43 @@ import { FavoriteEntities } from "@/components/favorite-entities";
 import { HistoryTable, Performance } from "@/components/performance";
 import { CombinationLab } from "@/components/combination-lab";
 import { SettingsPanel } from "@/components/settings-panel";
-export const dynamic="force-dynamic";
+export const revalidate=300;
+const seo:Record<string,{title:string;description:string}>={
+  analyses:{title:"Analyses sportives",description:"Consultez les pronostics MONEY du jour et du lendemain, les probabilités estimées et les niveaux de confiance."},
+  favoris:{title:"Mes favoris",description:"Retrouvez les équipes, compétitions et rencontres sportives que vous avez enregistrées."},
+  historique:{title:"Historique des pronostics",description:"Consultez les pronostics MONEY terminés, leurs résultats et les rencontres archivées."},
+  statistiques:{title:"Statistiques de performance",description:"Analysez les taux de réussite des pronostics MONEY par sport, championnat, marché et période."},
+  combines:{title:"Combinés sportifs",description:"Explorez les combinaisons de pronostics et les objectifs de cotes disponibles dans MONEY."},
+  parametres:{title:"Réglages",description:"Personnalisez l’affichage, les notifications et les préférences locales de MONEY."},
+  sources:{title:"Sources de données sportives",description:"Consultez les fournisseurs sportifs, la fraîcheur des données et la provenance des pronostics."},
+  "a-propos":{title:"À propos de MONEY",description:"Découvrez la méthode, les données, les limites et les principes de transparence de MONEY."}
+};
+export async function generateMetadata({params}:{params:Promise<{section:string}>}):Promise<Metadata>{
+  const {section}=await params, page=seo[section];
+  if(!page) return {};
+  const path="/"+section;
+  return {title:page.title,description:page.description,alternates:{canonical:path},openGraph:{type:"website",title:page.title,description:page.description,url:path},twitter:{card:"summary",title:page.title,description:page.description}};
+}
 export default async function Section({params}:{params:Promise<{section:string}>}) {
-  const {section}=await params, items=upcoming(), past=history(), calendarUpcoming=upcoming(120), favoriteItems=[...calendarUpcoming,...past.filter(x=>!calendarUpcoming.some(i=>i.event.id===x.event.id))];
-  if(section==="analyses"||section==="favoris") return <><Heading kicker="Centre d’analyse" title={section==="favoris"?"Mes favoris":"Analyses"} description={section==="favoris"?"Rencontres enregistrées sur cet appareil.":"Explorez les matchs du jour et du lendemain, filtrez par sport, championnat, marché, confiance ou disponibilité des cotes."}/><p className="analysis-data-freshness">Données chargées : {new Date(data.updatedAt).toLocaleString("fr-FR",{timeZone:"Africa/Porto-Novo"})} · {data.events.length.toLocaleString("fr-FR")} événements au total</p>{section==="favoris"&&<FavoriteEntities events={data.events}/>}<EventList items={section==="favoris"?favoriteItems:items} mode={section==="favoris"?"favorites":"all"} bookmakerOdds={data.bookmakerOdds??[]}/></>;
-  if(section==="historique") return <><Heading kicker="Suivi public" title="Historique" description="Retrouvez tous les matchs terminés depuis le début des données disponibles, sans limite de durée."/><HistoryTable rows={past}/></>;
-  if(section==="statistiques") return <><Heading kicker="Performance" title="Statistiques" description="Les taux portent uniquement sur les pronostics principaux réglés."/><Performance rows={past} externalTipCount={data.externalTips?.length??0}/></>;
-  if(section==="combines") return <><Heading kicker="Sélections" title="Combinés" description="Jusqu’à dix combinés standards multi-marchés et des objectifs de cote 10, 20 et 30, calculés uniquement avec les cotes 1xBet disponibles."/><CombinationLab items={items} bookmakerOdds={data.bookmakerOdds??[]}/></>;
+  const {section}=await params;
+  if(section==="analyses"||section==="favoris") {
+    const items=upcoming();
+    const calendarUpcoming=section==="favoris"?upcoming(120):[];
+    const past=section==="favoris"?history():[];
+    const favoriteItems=[...calendarUpcoming,...past.filter(x=>!calendarUpcoming.some(i=>i.event.id===x.event.id))];
+    return <><Heading kicker="Centre d’analyse" title={section==="favoris"?"Mes favoris":"Analyses"} description={section==="favoris"?"Rencontres enregistrées sur cet appareil.":"Explorez les matchs du jour et du lendemain, filtrez par sport, championnat, marché, confiance ou disponibilité des cotes."}/><p className="analysis-data-freshness">Données chargées : {new Date(data.updatedAt).toLocaleString("fr-FR",{timeZone:"Africa/Porto-Novo"})} · {data.events.length.toLocaleString("fr-FR")} événements au total</p>{section==="favoris"&&<FavoriteEntities events={data.events}/>}<EventList items={section==="favoris"?favoriteItems:items} mode={section==="favoris"?"favorites":"all"} bookmakerOdds={data.bookmakerOdds??[]}/></>;
+  }
+  if(section==="historique") return <><Heading kicker="Suivi public" title="Historique" description="Retrouvez tous les matchs terminés depuis le début des données disponibles, sans limite de durée."/><HistoryTable rows={history()}/></>;
+  if(section==="statistiques") {
+    const past=history();
+    const compactRows=past.map(({event,prediction,outcome})=>({
+      event:{id:event.id,sport:event.sport,competitionName:event.competitionName,startsAt:event.startsAt,score:event.score,status:event.status,home:event.home,away:event.away},
+      prediction:{confidence:prediction.confidence,picks:prediction.picks.map(({market,selection,label,probability})=>({market,selection,label,probability})),votes:prediction.votes.map(({source,selection,weight})=>({source,selection,weight}))},
+      outcome
+    }));
+    return <><Heading kicker="Performance" title="Statistiques" description="Les taux portent uniquement sur les pronostics principaux réglés."/><Performance rows={compactRows} externalTipCount={data.externalTips?.length??0}/></>;
+  }
+  if(section==="combines") return <><Heading kicker="Sélections" title="Combinés" description="Jusqu’à dix combinés standards multi-marchés et des objectifs de cote 10, 20 et 30, calculés uniquement avec les cotes 1xBet disponibles."/><CombinationLab items={upcoming()} bookmakerOdds={data.bookmakerOdds??[]}/></>;
   if(section==="parametres") return <><Heading kicker="Préférences" title="Réglages" description="Personnalisez le thème, le confort de lecture, les rappels et les données enregistrées sur cet appareil."/><SettingsPanel/></>;
   if(section==="sources") return <><Heading kicker="Transparence" title="Sources de données" description="Supervision des fournisseurs, fraîcheur des collectes, couverture sportive et pronostics externes."/><SourcesDashboard providers={data.providers} tips={data.externalTips??[]} events={data.events} updatedAt={data.updatedAt}/></>;
   if(section==="a-propos") return <><Heading kicker="Transparence & méthode" title="À propos de MONEY" description="Comprendre le fonctionnement, les estimations, les données utilisées et les limites de la plateforme."/>

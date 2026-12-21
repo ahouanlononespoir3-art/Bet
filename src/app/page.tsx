@@ -4,7 +4,7 @@ import { sports, percent, formatDate } from "@/lib/money/types";
 import type { Sport } from "@/lib/money/types";
 import { MatchCard, SectionTitle, Empty } from "@/components/money-ui";
 import { Icon } from "@/components/icons";
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 type Item = ReturnType<typeof upcoming>[number];
 const bestPick = (x:Item) => [...x.prediction.picks].sort((a,b)=>b.probability-a.probability)[0];
 const dayKey = (d:string|Date) => new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Porto-Novo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(d));
@@ -13,10 +13,10 @@ function DayMatches({items,title}:{items:Item[];title:string}) {
  items.forEach(x=>groups.set(x.event.competitionName,[...(groups.get(x.event.competitionName)??[]),x]));
  return <section className="home-day-section"><SectionTitle title={title} link="/analyses" label="Tout voir"/>
  {!items.length?<Empty title="Aucune rencontre programmée">Les rencontres apparaîtront dès la prochaine collecte.</Empty>:
- [...groups.entries()].map(([name,rows])=><div className="home-competition" key={name}>
+ [...groups.entries()].slice(0,8).map(([name,rows])=><div className="home-competition" key={name}>
  <div className="home-competition-heading"><span>{sports[rows[0].event.sport].icon}</span><strong>{name}</strong><small>{rows.length} match(s)</small></div>
- <div className="card-grid">{rows.slice(0,6).map(x=><MatchCard key={x.event.id} item={x}/>)}</div>
- {rows.length>6&&<Link className="home-more" href="/analyses">Voir les {rows.length-6} autres →</Link>}
+ <div className="card-grid">{rows.slice(0,3).map(x=><MatchCard key={x.event.id} item={x}/>)}</div>
+ {rows.length>3&&<Link className="home-more" href="/analyses">Voir les {rows.length-3} autres →</Link>}
  </div>)}</section>;
 }
 export default function Home(){

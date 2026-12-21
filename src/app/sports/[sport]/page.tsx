@@ -3,7 +3,15 @@ import { notFound } from "next/navigation";
 import { sports, type Sport } from "@/lib/money/types";
 import { data } from "@/lib/money/data";
 import { Heading, Empty } from "@/components/money-ui";
-export const dynamic="force-dynamic";
+export const revalidate=300;
+export async function generateMetadata({params}:{params:Promise<{sport:string}>}) {
+  const {sport}=await params;
+  if(!(sport in sports)) return {};
+  const name=sports[sport as Sport].name, title=name+" · Calendrier sportif";
+  const description="Calendrier, compétitions et prochaines rencontres de "+name+" sur MONEY.";
+  const path="/sports/"+sport;
+  return {title,description,alternates:{canonical:path},openGraph:{type:"website",title,description,url:path},twitter:{card:"summary",title,description}};
+}
 export default async function SportPage({params}:{params:Promise<{sport:string}>}) {
   const key=(await params).sport;
   if(!(key in sports)) notFound();

@@ -4,7 +4,16 @@ import { sports, type Sport } from "@/lib/money/types";
 import { upcoming } from "@/lib/money/data";
 import { Heading, Empty } from "@/components/money-ui";
 import { EventList } from "@/components/event-list";
-export const dynamic="force-dynamic";
+export const revalidate=300;
+export async function generateMetadata({params}:{params:Promise<{sport:string;competition:string}>}) {
+  const {sport,competition}=await params;
+  if(!(sport in sports)) return {};
+  const event=upcoming(120).find(x=>x.event.sport===sport&&x.event.competition===competition)?.event;
+  const name=event?.competitionName??competition, title=name+" · Calendrier et pronostics";
+  const description="Calendrier et analyses des prochaines rencontres de "+name+" sur MONEY.";
+  const path="/sports/"+sport+"/"+encodeURIComponent(competition);
+  return {title,description,alternates:{canonical:path},openGraph:{type:"website",title,description,url:path},twitter:{card:"summary",title,description}};
+}
 export default async function Competition({params}:{params:Promise<{sport:string;competition:string}>}) {
   const {sport,competition}=await params;
   if(!(sport in sports)) notFound();

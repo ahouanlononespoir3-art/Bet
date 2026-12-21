@@ -20,7 +20,15 @@ function outcomeStatus(status:string) {
   if(status==="void") return {label:"Annulé",tone:"void"};
   return {label:"En attente",tone:"pending"};
 }
-export const dynamic="force-dynamic";
+export const revalidate=300;
+export async function generateMetadata({params}:{params:Promise<{id:string}>}) {
+  const {id}=await params, event=data.events.find(x=>x.id===id);
+  if(!event) return {};
+  const title=event.home+" – "+event.away+" | Pronostic et analyse";
+  const description="Analyse du match "+event.home+" contre "+event.away+", "+event.competitionName+". Probabilités estimées et niveau de confiance sur MONEY.";
+  const path="/matches/"+encodeURIComponent(id);
+  return {title,description,alternates:{canonical:path},openGraph:{type:"website",title,description,url:path},twitter:{card:"summary",title,description}};
+}
 export default async function Match({params}:{params:Promise<{id:string}>}) {
   const {id}=await params, e=data.events.find(x=>x.id===id);
   if(!e) notFound();
