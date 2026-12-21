@@ -3,7 +3,7 @@ import concurrent.futures, datetime as dt, hashlib, json, os, re, time, unicoded
 from html.parser import HTMLParser
 from zoneinfo import ZoneInfo
 import urllib.error, urllib.parse, urllib.request, urllib.robotparser
-from api_sports import is_nfl_league, is_season_access_error, normalize_game, normalize_nba_game, select_leagues
+from api_sports import api_quota_remaining, is_nfl_league, is_season_access_error, normalize_game, normalize_nba_game, select_leagues
 from external_tips import load_external_tips
 from one_xbet_authorized_feed import fetch_authorized_events
 UTC=dt.timezone.utc
@@ -74,14 +74,15 @@ def fetch_api_sports(url, key):
         if cached is not None:
             return cached
         api_host=urllib.parse.urlparse(url).netloc.lower()
-        used=int(API_SPORTS_CACHE.get("requests_total",0))
-        if used>=API_SPORTS_DAILY_BUDGET:
+        used_total=int(API_SPORTS_CACHE.get("requests_total",0))
+        used_for_api=int(API_SPORTS_CACHE["requests_by_api"].get(api_host,0))
+        if api_quota_remaining(API_SPORTS_CACHE,api_host,API_SPORTS_DAILY_BUDGET)<=0:
             raise DailyQuotaBudgetExceeded(
-                f"Budget global API-Sports atteint ({used}/{API_SPORTS_DAILY_BUDGET}); appels bloqués.")
-        API_SPORTS_CACHE["requests_total"]=used+1
-        API_SPORTS_CACHE["requests_by_api"][api_host]=API_SPORTS_CACHE["requests_by_api"].get(api_host,0)+1
+                f"Budget quotidien atteint pour {api_host} ({used_for_api}/{API_SPORTS_DAILY_BUDGET}); appels bloqués.")
+        API_SPORTS_CACHE["requests_total"]=used_total+1
+        API_SPORTS_CACHE["requests_by_api"][api_host]=used_for_api+1
         if not save_api_sports_cache():
-            API_SPORTS_CACHE["requests_total"]=used
+            API_SPORTS_CACHE["requests_total"]=used_total
             API_SPORTS_CACHE["requests_by_api"][api_host]-=1
             if not API_SPORTS_CACHE["requests_by_api"][api_host]:
                 del API_SPORTS_CACHE["requests_by_api"][api_host]
@@ -460,21 +461,15 @@ try:
         json.dump(API_SPORTS_CACHE,cache_file,separators=(",",":"),ensure_ascii=False)
 except OSError:
     pass
-quota_summary="; ".join(f"{host}: {used}/{API_SPORTS_DAILY_BUDGET}" for host,used in sorted(API_SPORTS_CACHE["requests_by_api"].items())) or "aucun appel"
-quota_limited=any(used>=API_SPORTS_DAILY_BUDGET for used in API_SPORTS_CACHE["requests_by_api"].values())
-report("api-sports-budget","API-Sports — compteur de quota","https://www.api-sports.io/",0,
-       "limited" if quota_limited else "ok",
-       f"Compteur indépendant par API et par hôte (jour UTC): {quota_summary}. Cache quotidien actif.")
-
 # Persist and expose the shared daily account quota.
 save_api_sports_cache()
 quota_used=int(API_SPORTS_CACHE.get("requests_total",0))
-quota_remaining=max(0,API_SPORTS_DAILY_BUDGET-quota_used)
-quota_summary="; ".join(f"{host}: {used}" for host,used in sorted(API_SPORTS_CACHE["requests_by_api"].items())) or "aucun appel"
+quota_by_host=API_SPORTS_CACHE["requests_by_api"]
+quota_limited=any(int(used)>=API_SPORTS_DAILY_BUDGET for used in quota_by_host.values())
+quota_summary="; ".join(f"{host}: {used}/{API_SPORTS_DAILY_BUDGET}" for host,used in sorted(quota_by_host.items())) or "aucun appel"
 report("api-sports-budget","API-Sports — compteur de quota","https://api-sports.io/",0,
-       "limited" if quota_remaining==0 else "ok",
-       f"Quota global du compte (jour UTC): {quota_used}/{API_SPORTS_DAILY_BUDGET}; "
-       f"{quota_remaining} restant(s). Répartition par hôte: {quota_summary}. Cache quotidien actif.")
+       "limited" if quota_limited else "ok",
+       f"Quotas indépendants par API (jour UTC): {quota_summary}. Total cumulé: {quota_used} appel(s). Cache quotidien actif.")
 
 token=os.getenv("FOOTBALL_DATA_TOKEN","")
 if token:

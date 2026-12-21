@@ -1,6 +1,6 @@
 import unittest
 
-from scripts.api_sports import is_nfl_league, is_season_access_error, normalize_game, normalize_nba_game, select_leagues
+from scripts.api_sports import api_quota_remaining, is_nfl_league, is_season_access_error, normalize_game, normalize_nba_game, select_leagues
 
 
 class ApiSportsNormalizationTests(unittest.TestCase):
@@ -129,6 +129,19 @@ class ApiSportsNormalizationTests(unittest.TestCase):
         self.assertEqual(select_leagues(australian, "australian-football"), [australian[0]])
         rugby = [{"id": 7, "name": "Amateur Cup"}, {"id": 8, "name": "Top 14"}, {"id": 9, "name": "Six Nations"}]
         self.assertEqual([row["name"] for row in select_leagues(rugby, "rugby")], ["Six Nations", "Top 14"])
+
+
+    def test_api_sports_daily_quota_is_independent_per_host(self):
+        cache = {
+            "requests_total": 95,
+            "requests_by_api": {
+                "v3.football.api-sports.io": 90,
+                "v1.volleyball.api-sports.io": 5,
+            },
+        }
+        self.assertEqual(api_quota_remaining(cache, "v3.football.api-sports.io", 90), 0)
+        self.assertEqual(api_quota_remaining(cache, "v1.volleyball.api-sports.io", 90), 85)
+        self.assertEqual(api_quota_remaining(cache, "v1.handball.api-sports.io", 90), 90)
 
 
 if __name__ == "__main__":

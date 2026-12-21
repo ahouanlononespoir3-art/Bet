@@ -10,6 +10,17 @@ FINISHED = {"FT", "AET", "PEN", "AOT", "AP", "AW", "AWD"}
 POSTPONED = {"POST", "PST", "CANC", "SUSP", "INTR", "ABD", "CANCELLED", "CANCELED", "ABANDONED"}
 
 
+def api_quota_remaining(cache: dict[str, Any], api_host: str, daily_budget: int) -> int:
+    """Return the remaining daily quota for one API-Sports host, not the whole account."""
+    requests = cache.get("requests_by_api", {}) if isinstance(cache, dict) else {}
+    try:
+        used = max(0, int(requests.get(api_host, 0))) if isinstance(requests, dict) else 0
+        budget = max(0, int(daily_budget))
+    except (TypeError, ValueError):
+        return 0
+    return max(0, budget - used)
+
+
 def _number(value: Any) -> int | None:
     if isinstance(value, bool) or value is None:
         return None
