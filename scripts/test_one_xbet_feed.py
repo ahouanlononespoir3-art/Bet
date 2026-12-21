@@ -78,6 +78,31 @@ class AuthorizedOneXBetFeedTests(unittest.TestCase):
         self.assertTrue(all(item["marketId"] for item in odds))
         self.assertTrue(all(item["selectionId"] for item in odds))
 
+    def test_diagnostic_includes_useful_network_reason(self):
+        import urllib.error
+        from one_xbet_authorized_feed import _diagnostic
+        error = urllib.error.URLError(TimeoutError("timed out"))
+        self.assertIn("URLError", _diagnostic(error))
+        self.assertIn("timed out", _diagnostic(error))
+
+    def test_diagnostic_masks_urls_and_secret_parameters(self):
+        from one_xbet_authorized_feed import _diagnostic
+        error = RuntimeError("failed https://example.test/path?token=supersecret")
+        detail = _diagnostic(error)
+        self.assertNotIn("example.test", detail)
+        self.assertNotIn("supersecret", detail)
+        self.assertIn("[URL masquée]", detail)
+
+    def test_diagnostic_reports_json_location_without_payload(self):
+        import json
+        from one_xbet_authorized_feed import _diagnostic
+        try:
+            json.loads("{invalid-secret-payload")
+        except json.JSONDecodeError as error:
+            detail = _diagnostic(error)
+        self.assertIn("JSON invalide", detail)
+        self.assertNotIn("invalid-secret-payload", detail)
+
     def test_feed_limit_is_capped_at_fifty(self):
         url = _feed_url("https://1xbet.bj/service-api/main-live-feed/v3/games1x2?count=500&lng=fr")
         self.assertIn("count=50", url)

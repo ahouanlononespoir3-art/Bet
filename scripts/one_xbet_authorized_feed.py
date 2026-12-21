@@ -44,6 +44,22 @@ STAT_ALLOWLIST = {
 }
 
 
+def _diagnostic(exc: Exception) -> str:
+    """Return a concise transport/parser error without exposing response bodies or credentials."""
+    if isinstance(exc, urllib.error.HTTPError):
+        return f"HTTP {exc.code}"
+    if isinstance(exc, urllib.error.URLError):
+        reason = exc.reason
+        reason_text = str(reason) if reason else "raison réseau non précisée"
+        return f"URLError: {type(reason).__name__}: {reason_text[:140]}"
+    if isinstance(exc, json.JSONDecodeError):
+        return f"JSON invalide (ligne {exc.lineno}, colonne {exc.colno})"
+    message = re.sub(r"https?://[^\s'\"]+", "[URL masquée]", str(exc))
+    message = re.sub(r"(?i)(token|key|password|authorization)=?[^&\s]+", r"\1=[masqué]", message)
+    message = re.sub(r"\s+", " ", message).strip()
+    return f"{type(exc).__name__}: {message[:140]}" if message else type(exc).__name__
+
+
 def _clean(value: Any) -> str:
     if value is None:
         return ""
@@ -411,7 +427,7 @@ def _fetch_one_feed(feed_name: str, url: str, stamp: str, bets_model: dict, bets
         state = "limited" if exc.code in (403, 429, 503) else "error"
         provider.update({"state": state, "detail": f"Flux {feed_name} indisponible (HTTP {exc.code}); aucune tentative de contournement."})
     except Exception as exc:
-        provider.update({"state": "error", "detail": f"Flux {feed_name} non importé ({type(exc).__name__}); aucune donnée brute journalisée."})
+        provider.update({"state": "error", "detail": f"Flux {feed_name} non importé ({_diagnostic(exc)}); aucune donnée brute journalisée."})
     return [], [], provider
 
 
@@ -562,11 +578,11 @@ def fetch_legacy_week(stamp: str, bets_model: dict, bets_model_group: dict) -> t
                     odds[odd["id"]] = odd
             details.append(f"{sport_name}: {sport_count} matchs")
         except urllib.error.HTTPError as exc:
-            errors.append(f"{sport_name}: HTTP {exc.code}")
+            errors.append(f"{sport_name}: {_diagnostic(exc)}")
             if exc.code in (400, 403, 404, 429, 503):
                 break
         except Exception as exc:
-            errors.append(f"{sport_name}: {type(exc).__name__}")
+            errors.append(f"{sport_name}: {_diagnostic(exc)}")
     provider["count"] = len(events)
     provider["oddsCount"] = len(odds)
     provider["state"] = "ok" if events else ("error" if errors else "limited")
