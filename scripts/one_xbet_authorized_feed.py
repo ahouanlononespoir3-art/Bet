@@ -432,14 +432,52 @@ def _fetch_one_feed(feed_name: str, url: str, stamp: str, bets_model: dict, bets
 
 
 
+LEFT_MENU_URL = (
+    "https://1xbet.bj/service-api/main-live-feed/v3/leftMenuSports"
+    "?fcountry=25&gr=662&lng=fr&ref=242"
+)
+# Fallback IDs are taken from the public leftMenuSports response, not guessed.
 LEGACY_SPORTS = (
     ("football", 1, "Football"),
-    ("tennis", 3, "Tennis"),
-    ("basketball", 4, "Basketball"),
-    ("baseball", 8, "Baseball"),
-    ("volleyball", 9, "Volleyball"),
-    ("hockey", 6, "Ice Hockey"),
+    ("tennis", 4, "Tennis"),
+    ("basketball", 3, "Basketball"),
+    ("hockey", 2, "Ice Hockey"),
+    ("volleyball", 6, "Volleyball"),
+    ("table-tennis", 10, "Table Tennis"),
+    ("american-football", 13, "American Football"),
+    ("handball", 8, "Handball"),
 )
+
+
+def discover_legacy_sports(payload: Any) -> tuple[tuple[str, int, str], ...]:
+    """Read real sport IDs from the public TOP/A-Z menu, excluding virtual sections."""
+    supported: dict[int, tuple[str, int, str]] = {}
+    sections = payload if isinstance(payload, list) else []
+    for section in sections:
+        if not isinstance(section, dict):
+            continue
+        section_id = section.get("menuSectionId")
+        section_name = _clean(section.get("menuSectionName")).casefold()
+        if section_id not in (1, 2, "1", "2") and section_name not in {"top", "category a-z"}:
+            continue
+        rows = section.get("sports")
+        if not isinstance(rows, list):
+            continue
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            name = _clean(row.get("nameEng"))
+            sport_key = SPORTS.get(name.casefold())
+            try:
+                sport_id = int(row.get("id"))
+                games_count = int(row.get("gamesCount") or 0)
+            except (TypeError, ValueError):
+                continue
+            if not sport_key or sport_id <= 0 or games_count <= 0:
+                continue
+            # One API sport can appear in both TOP and A-Z; keep one entry per ID.
+            supported.setdefault(sport_id, (sport_key, sport_id, name))
+    return tuple(sorted(supported.values(), key=lambda item: (item[0], item[1])))
 
 
 def _legacy_feed_url(sport_id: int) -> str:
@@ -455,7 +493,6 @@ def _legacy_feed_url(sport_id: int) -> str:
         "ref": "242",
         "mode": "4",
         "getEmpty": "true",
-        "virtualSports": "true",
     }
     return "https://1xbet.bj/service-api/LineFeed/Get1x2_VZip?" + urlencode(params)
 
@@ -542,7 +579,28 @@ def fetch_legacy_week(stamp: str, bets_model: dict, bets_model_group: dict) -> t
     odds: dict[str, dict] = {}
     details: list[str] = []
     errors: list[str] = []
-    for sport_key, sport_id, sport_name in LEGACY_SPORTS:
+    sports_to_fetch = LEGACY_SPORTS
+    menu_request = urllib.request.Request(
+        LEFT_MENU_URL,
+        headers={"User-Agent": USER_AGENT, "Accept": "application/json", "Accept-Language": "fr"},
+    )
+    try:
+        with urllib.request.urlopen(menu_request, timeout=12) as response:
+            if response.status != 200:
+                raise RuntimeError(f"HTTP {response.status}")
+            menu_raw = response.read(2 * 1024 * 1024 + 1)
+        if len(menu_raw) > 2 * 1024 * 1024:
+            raise RuntimeError("Menu sportif supérieur à la limite de 2 Mo.")
+        menu_payload = json.loads(menu_raw.decode("utf-8", "replace"))
+        discovered = discover_legacy_sports(menu_payload)
+        if discovered:
+            sports_to_fetch = discovered
+            details.append(f"menu public: {len(discovered)} sports disponibles")
+        else:
+            errors.append("menu public: aucun sport MONEY reconnu; IDs de secours utilisés")
+    except Exception as exc:
+        errors.append(f"menu public: {_diagnostic(exc)}; IDs de secours utilisés")
+    for sport_key, sport_id, sport_name in sports_to_fetch:
         request = urllib.request.Request(
             _legacy_feed_url(sport_id),
             headers={"User-Agent": USER_AGENT, "Accept": "application/json", "Accept-Language": "fr"},

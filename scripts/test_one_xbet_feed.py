@@ -109,6 +109,41 @@ class AuthorizedOneXBetFeedTests(unittest.TestCase):
         self.assertIn("lng=fr", url)
 
 
+    def test_discovers_correct_sport_ids_from_public_left_menu(self):
+        from one_xbet_authorized_feed import discover_legacy_sports
+        payload = [
+            {"menuSectionId": 2, "menuSectionName": "TOP", "sports": [
+                {"nameEng": "Football", "id": 1, "gamesCount": 38},
+                {"nameEng": "Tennis", "id": 4, "gamesCount": 2},
+                {"nameEng": "Basketball", "id": 3, "gamesCount": 38},
+                {"nameEng": "Ice Hockey", "id": 2, "gamesCount": 6},
+                {"nameEng": "Volleyball", "id": 6, "gamesCount": 20},
+                {"nameEng": "Table Tennis", "id": 10, "gamesCount": 25},
+                {"nameEng": "American Football", "id": 13, "gamesCount": 1},
+            ]},
+            {"menuSectionId": 1, "menuSectionName": "Category A-Z", "sports": [
+                {"nameEng": "Handball", "id": 8, "gamesCount": 1},
+                {"nameEng": "FIFA", "id": 85, "gamesCount": 82},
+            ]},
+            {"menuSectionId": 9, "menuSectionName": "Киберстрим", "sports": [
+                {"nameEng": "Football", "id": 1, "gamesCount": 15},
+            ]},
+            {"menuSectionId": 10, "menuSectionName": "1xPlay", "sports": [
+                {"nameEng": "Football", "id": 1, "gamesCount": 15},
+            ]},
+        ]
+        discovered = discover_legacy_sports(payload)
+        self.assertEqual({(key, sport_id) for key, sport_id, _ in discovered}, {
+            ("football", 1), ("tennis", 4), ("basketball", 3), ("hockey", 2),
+            ("volleyball", 6), ("table-tennis", 10),
+            ("american-football", 13), ("handball", 8),
+        })
+        self.assertEqual(len({item[1] for item in discovered}), len(discovered))
+
+    def test_legacy_weekly_feed_url_does_not_request_virtual_sports(self):
+        url = _legacy_feed_url(1)
+        self.assertNotIn("virtualSports=true", url)
+
     def test_legacy_weekly_feed_url_uses_public_sport_schedule_parameters(self):
         url = _legacy_feed_url(1)
         self.assertIn("sports=1", url)
