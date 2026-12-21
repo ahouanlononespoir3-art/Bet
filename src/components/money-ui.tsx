@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { MoneyEvent, Prediction } from "@/lib/money/types";
+import type { BookmakerOdd, MoneyEvent, Prediction } from "@/lib/money/types";
 import { formatDate, percent, sports } from "@/lib/money/types";
 import { FavoriteButton } from "./favorite";
 import { Icon } from "./icons";
@@ -8,11 +8,21 @@ export type Item={event:MoneyEvent; prediction:Prediction};
 export function bestAvailablePick(prediction:Prediction) { return [...prediction.picks].sort((a,b)=>b.probability-a.probability)[0]; }
 export function Heading({kicker,title,description}:{kicker:string;title:string;description?:string}) { return <div className="page-heading"><p className="eyebrow">{kicker}</p><h1>{title}</h1>{description&&<p className="lead">{description}</p>}</div>; }
 export function Confidence({prediction}:{prediction:Prediction}) { const n=prediction.confidence; return <div className="confidence"><div><span>Confiance {n<55?"faible":n<75?"moyenne":"élevée"}</span><strong>{n}/100</strong></div><span className="meter"><i style={{width:n+"%"}}/></span></div>; }
-export function MatchCard({item}:{item:Item}) {
+export function OddsInline({eventId,odds}:{eventId:string;odds:BookmakerOdd[]}) {
+ const active=odds.filter(o=>o.eventId===eventId&&o.status==="active"&&Number.isFinite(o.odds)&&o.odds>1);
+ if(!active.length) return null;
+ const latest=(rows:BookmakerOdd[])=>rows.sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt))[0];
+ const result=active.filter(o=>o.marketId==="1"||/1x2|résultat du match|resultat du match|match winner/i.test(o.market));
+ const labels=[["1","Domicile"],["2","Nul"],["3","Extérieur"]] as const;
+ const main=labels.flatMap(([id,label])=>{const odd=latest(result.filter(o=>o.selectionId===id));return odd?[{label,odd}]:[];});
+ const shown=main.length?main:active.sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt)).slice(0,3).map(o=>({label:o.market+" · "+o.selection,odd:o}));
+ return <div className="odds-inline" aria-label="Cotes 1xBet"><span className="odds-inline-title">1xBet</span>{shown.map(({label,odd})=><span className="odds-inline-value" key={odd.id}><small>{label}</small><b>{odd.odds.toFixed(2)}</b></span>)}<span className="odds-inline-count">{active.length} cote{active.length>1?"s":""}</span></div>;
+}
+export function MatchCard({item,bookmakerOdds=[]}:{item:Item;bookmakerOdds?:BookmakerOdd[]}) {
  const {event:e,prediction:p}=item, pick=bestAvailablePick(p);
  return <article className="match-card"><div className="card-top"><span className="tag">{sports[e.sport].icon} {e.competitionName}</span><FavoriteButton id={e.id}/></div>
  <Link href={"/matches/"+e.id} className="match-link"><div className="match-card-teams"><TeamLogo team={e.home} competition={e.competitionName} sport={e.sport} size={34}/><h3>{e.home} <span>·</span> {e.away}</h3><TeamLogo team={e.away} competition={e.competitionName} sport={e.sport} size={34}/></div><p className="date-line"><Icon name="clock"/> {formatDate(e)}</p>
- <div className="pick-line"><div><small>Meilleur pronostic · probabilité maximale</small><strong>{pick?.label??"Indisponible"}</strong></div><b>{pick?percent(pick.probability):"—"}</b></div><Confidence prediction={p}/></Link></article>;
+ <div className="pick-line"><div><small>Meilleur pronostic · probabilité maximale</small><strong>{pick?.label??"Indisponible"}</strong></div><b>{pick?percent(pick.probability):"—"}</b></div><OddsInline eventId={e.id} odds={bookmakerOdds}/><Confidence prediction={p}/></Link></article>;
 }
 export function Empty({title,children}:{title:string;children:React.ReactNode}) { return <div className="empty"><Icon name="info"/><h3>{title}</h3><p>{children}</p></div>; }
 export function SectionTitle({title,link,label="Tout voir"}:{title:string;link?:string;label?:string}) { return <div className="section-title"><h2>{title}</h2>{link&&<Link href={link}>{label} <Icon name="arrow"/></Link>}</div>; }

@@ -431,3 +431,16 @@ html[data-density="compact"] .stack{gap:10px}
  .live-team .team-logo{width:27px!important;height:27px!important}
  .live-team strong{font-size:12px}
 }
+
+/* Real bookmaker prices, displayed only when the latest snapshot contains them. */
+.odds-inline{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:8px 0 10px;padding:8px 9px;border:1px solid var(--line);border-radius:9px;background:var(--surface)}
+.odds-inline-title{font-size:10px;font-weight:800;color:var(--muted);letter-spacing:.04em}
+.odds-inline-value{display:inline-flex;align-items:center;gap:5px;padding:3px 7px;border-radius:6px;background:var(--soft);font-size:11px}
+.odds-inline-value small{color:var(--muted);font-size:10px}
+.odds-inline-value b{color:var(--accent);font-variant-numeric:tabular-nums}
+.odds-inline-count{margin-left:auto;color:var(--muted);font-size:10px}
+.calendar-event-pick .odds-inline{justify-content:flex-end;margin:6px 0 0;padding:5px;border:0;background:transparent}
+.calendar-event-pick .odds-inline-count{display:none}
+.analysis-event-row .odds-inline{margin:6px 0 0;padding:4px 6px}
+.analysis-event-row .odds-inline-count{display:none}
+@media(max-width:640px){.odds-inline{gap:5px;padding:6px}.odds-inline-value{padding:3px 5px}.calendar-event-pick .odds-inline{justify-content:flex-start}}

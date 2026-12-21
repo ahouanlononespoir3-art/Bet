@@ -9,14 +9,14 @@ export const revalidate = 300;
 type Item = ReturnType<typeof upcoming>[number];
 const bestPick = (x:Item) => [...x.prediction.picks].sort((a,b)=>b.probability-a.probability)[0];
 const dayKey = (d:string|Date) => new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Porto-Novo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(d));
-function DayMatches({items,title}:{items:Item[];title:string}) {
+function DayMatches({items,title,bookmakerOdds}:{items:Item[];title:string;bookmakerOdds:import("@/lib/money/types").BookmakerOdd[]}) {
  const groups=new Map<string,Item[]>();
  items.forEach(x=>groups.set(x.event.competitionName,[...(groups.get(x.event.competitionName)??[]),x]));
  return <section className="home-day-section"><SectionTitle title={title} link="/analyses" label="Tout voir"/>
  {!items.length?<Empty title="Aucune rencontre programmée">Les rencontres apparaîtront dès la prochaine collecte.</Empty>:
  [...groups.entries()].slice(0,8).map(([name,rows])=><div className="home-competition" key={name}>
  <div className="home-competition-heading"><span>{sports[rows[0].event.sport].icon}</span><strong>{name}</strong><small>{rows.length} match(s)</small></div>
- <div className="card-grid">{rows.slice(0,3).map(x=><MatchCard key={x.event.id} item={x}/>)}</div>
+ <div className="card-grid">{rows.slice(0,3).map(x=><MatchCard key={x.event.id} item={x} bookmakerOdds={bookmakerOdds}/>)}</div>
  {rows.length>3&&<Link className="home-more" href="/analyses">Voir les {rows.length-3} autres →</Link>}
  </div>)}</section>;
 }
@@ -50,8 +50,8 @@ export default function Home(){
  <Link href="/live" className="home-shortcut"><span className="home-live-dot"/><span><strong>Scores en direct</strong><small>Suivre les rencontres en cours</small></span><b>Ouvrir →</b></Link>
  <Link href="/combines" className="home-shortcut"><span className="home-shortcut-icon">▦</span><span><strong>Combinés</strong><small>Retrouver les sélections combinées</small></span><b>Ouvrir →</b></Link>
  <Link href="/historique" className="home-shortcut"><span className="home-shortcut-icon">◷</span><span><strong>Historique</strong><small>Consulter les résultats</small></span><b>Ouvrir →</b></Link></section>
- <DayMatches items={todayItems} title={"Aujourd’hui · "+new Intl.DateTimeFormat("fr-FR",{timeZone:"Africa/Porto-Novo",weekday:"long",day:"numeric",month:"long"}).format(now)}/>
- <DayMatches items={tomorrowItems} title={"Demain · "+new Intl.DateTimeFormat("fr-FR",{timeZone:"Africa/Porto-Novo",weekday:"long",day:"numeric",month:"long"}).format(tomorrow)}/>
+ <DayMatches items={todayItems} bookmakerOdds={data.bookmakerOdds??[]} title={"Aujourd’hui · "+new Intl.DateTimeFormat("fr-FR",{timeZone:"Africa/Porto-Novo",weekday:"long",day:"numeric",month:"long"}).format(now)}/>
+ <DayMatches items={tomorrowItems} bookmakerOdds={data.bookmakerOdds??[]} title={"Demain · "+new Intl.DateTimeFormat("fr-FR",{timeZone:"Africa/Porto-Novo",weekday:"long",day:"numeric",month:"long"}).format(tomorrow)}/>
  <section><SectionTitle title="Explorer les sports"/><div className="sport-grid">{(Object.entries(sports) as [Sport,typeof sports[Sport]][]).map(([key,s])=><Link key={key} href={"/sports/"+key} className="sport-tile"><span className="sport-icon">{s.icon}</span><span><strong>{s.name}</strong><small>{items.filter(x=>x.event.sport===key).length} à venir</small></span><Icon name="arrow"/></Link>)}</div></section>
  <section className="home-data-status"><div><span className={"home-status-indicator "+(issues?"is-warning":"")}/><span><strong>État des sources</strong><small>{issues?issues+" source(s) à vérifier":providers.length+" source(s) suivie(s)"}</small></span><Link href="/sources">Détails →</Link></div>
  <div><span className="home-status-indicator"/><span><strong>Cotes 1xBet</strong><small>{odds?odds+" cotes actives reçues":"Aucune cote active disponible"}</small></span><Link href="/sources">Sources →</Link></div>
