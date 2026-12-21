@@ -325,7 +325,7 @@ def _match_visible_event(home: str, away: str, date_hint: dt.date | None,
         if sport != "multi" and event.get("sport") != sport:
             continue
         start = _date(event.get("startsAt"))
-        if not start or event.get("status") not in {"scheduled","finished"}:
+        if not start or event.get("status") not in {"scheduled","finished","live"}:
             continue
         if abs((start-current).total_seconds()) > 48*3600:
             continue

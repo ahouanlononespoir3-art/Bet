@@ -1,7 +1,7 @@
 import unittest
 
 from scripts.public_site_sources import (
-    SOURCES, _Page, _eagle_prediction_records, _extract_page, _jsonld_events, _links_to_crawl, _match_detail_records, _norm, _visible_fixture_records,
+    SOURCES, _Page, _eagle_prediction_records, _extract_page, _jsonld_events, _links_to_crawl, _match_detail_records, _match_visible_event, _norm, _visible_fixture_records,
 )
 
 
@@ -167,6 +167,17 @@ class PublicSiteSourceTests(unittest.TestCase):
                                      page, events, "2026-12-21T20:00:00Z")
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["category"], "analysis")
+
+    def test_unique_live_fixture_can_be_matched_without_visible_kickoff(self):
+        events = [{
+            "id":"fixture-live","sport":"football","home":"Chelsea","away":"Aston Villa",
+            "startsAt":"2026-12-21T20:00:00Z","status":"live"
+        }]
+        event, reversed_teams = _match_visible_event(
+            "Chelsea","Aston Villa",None,None,events,"football","2026-12-21T20:10:00Z"
+        )
+        self.assertEqual(event["id"],"fixture-live")
+        self.assertFalse(reversed_teams)
 
     def test_author_person_is_not_misclassified_as_player(self):
         source = next(row for row in SOURCES if row["id"] == "oddscore")

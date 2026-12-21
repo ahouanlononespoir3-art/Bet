@@ -37,6 +37,8 @@ const events=all.filter(e=>keep.has(e.id) || Date.parse(e.startsAt)>now.getTime(
 const retainedTips=externalTips.filter(t=>events.some(e=>e.id===t.eventId));
 const retainedEventIds=new Set(events.map(e=>e.id));
 const publicSourceData=[...publicSourceMap.values()]
+  // Remove historical author profiles previously misclassified as OddScore players.
+  .filter(row=>!(row.sourceId==="oddscore" && row.category==="player"))
   .filter(row=>!row.eventId || retainedEventIds.has(row.eventId))
   .sort((a,b)=>Date.parse(b.capturedAt)-Date.parse(a.capturedAt))
   .slice(0,20000);
