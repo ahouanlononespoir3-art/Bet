@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { TeamLogo } from "@/components/team-logo";
 
 type LiveMatch = {
   id: string; sourceId: string; eventStartAt?: string; competition: string;
@@ -153,9 +154,9 @@ export function LiveScores() {
           {match.status === "live" ? `● ${match.statusLabel}` : match.statusLabel}
         </span></div>
         <div className="live-teams">
-          <strong>{match.home}</strong>
+          <div className="live-team"><TeamLogo team={match.home} competition={match.competition} sport="football" size={34}/><strong>{match.home}</strong></div>
           <span className="live-result" aria-label={`Score ${match.score[0]} à ${match.score[1]}`}>{match.score[0]} – {match.score[1]}</span>
-          <strong>{match.away}</strong>
+          <div className="live-team"><TeamLogo team={match.away} competition={match.competition} sport="football" size={34}/><strong>{match.away}</strong></div>
         </div>
         <p className="live-halftime">
           {match.halfTimeScore ? `Mi-temps : ${match.halfTimeScore[0]} – ${match.halfTimeScore[1]}` : "Score fourni par la source"}

@@ -4,6 +4,7 @@ import { sports, percent, formatDate } from "@/lib/money/types";
 import type { Sport } from "@/lib/money/types";
 import { MatchCard, SectionTitle, Empty } from "@/components/money-ui";
 import { Icon } from "@/components/icons";
+import { TeamLogo } from "@/components/team-logo";
 export const revalidate = 300;
 type Item = ReturnType<typeof upcoming>[number];
 const bestPick = (x:Item) => [...x.prediction.picks].sort((a,b)=>b.probability-a.probability)[0];
@@ -32,7 +33,7 @@ export default function Home(){
  <div className="page-heading home-heading"><p className="eyebrow">Votre centre sportif</p><h1>Accueil MONEY</h1><p className="lead">Rencontres, analyses et meilleurs pronostics réunis dans un seul espace.</p></div>
  <section className="home-featured"><div className="home-featured-top"><span className="hero-label"><Icon name="chart"/> MEILLEUR PRONOSTIC DISPONIBLE</span><span className="home-featured-date">{best?formatDate(best.item.event):"En attente"}</span></div>
  {best?<div className="home-featured-match"><div className="home-featured-competition">{sports[best.item.event.sport].icon} {best.item.event.competitionName}</div>
- <h2>{best.item.event.home} <span>—</span> {best.item.event.away}</h2>
+ <div className="home-featured-teams"><TeamLogo team={best.item.event.home} competition={best.item.event.competitionName} sport={best.item.event.sport} size={52}/><h2>{best.item.event.home} <span>—</span> {best.item.event.away}</h2><TeamLogo team={best.item.event.away} competition={best.item.event.competitionName} sport={best.item.event.sport} size={52}/></div>
  <div className="home-featured-pick"><div><small>Pronostic avec la probabilité la plus élevée</small><strong>{best.pick.label}</strong></div><b>{percent(best.pick.probability)}</b></div>
  <div className="home-featured-bottom"><span>Confiance {best.item.prediction.confidence<55?"faible":best.item.prediction.confidence<75?"moyenne":"élevée"} · {best.item.prediction.confidence}/100</span><span>{best.item.prediction.sample} matchs de référence</span></div>
  <Link className="hero-button" href={"/matches/"+best.item.event.id}>Voir l’analyse complète <Icon name="arrow"/></Link></div>:
@@ -44,7 +45,7 @@ export default function Home(){
  <div><span className="metric-icon"><Icon name="bar"/></span><span><small>Réussite historique</small><strong>{settled.length?Math.round(wins/settled.length*100)+" %":"—"}</strong></span></div></div>
  <section className="home-ranking-section"><SectionTitle title="Les meilleurs pronostics" link="/analyses"/>
  {ranked.length?<div className="home-ranking-list">{ranked.slice(0,6).map(({item,pick},i)=><Link href={"/matches/"+item.event.id} className="home-ranking-row" key={item.event.id}>
- <span className="home-ranking-number">{i+1}</span><span className="home-ranking-teams"><small>{item.event.competitionName} · {formatDate(item.event)}</small><strong>{item.event.home} – {item.event.away}</strong><em>{pick.label}</em></span><strong className="home-ranking-percent">{percent(pick.probability)}</strong><span className="home-ranking-arrow">›</span></Link>)}</div>:<Empty title="Pas encore de pronostics">Aucun pronostic calculable pour le moment.</Empty>}</section>
+ <span className="home-ranking-number">{i+1}</span><span className="home-ranking-teams"><small>{item.event.competitionName} · {formatDate(item.event)}</small><span className="home-ranking-teamline"><TeamLogo team={item.event.home} competition={item.event.competitionName} sport={item.event.sport} size={25}/><strong>{item.event.home}</strong><span>–</span><TeamLogo team={item.event.away} competition={item.event.competitionName} sport={item.event.sport} size={25}/><strong>{item.event.away}</strong></span><em>{pick.label}</em></span><strong className="home-ranking-percent">{percent(pick.probability)}</strong><span className="home-ranking-arrow">›</span></Link>)}</div>:<Empty title="Pas encore de pronostics">Aucun pronostic calculable pour le moment.</Empty>}</section>
  <section className="home-shortcuts">
  <Link href="/live" className="home-shortcut"><span className="home-live-dot"/><span><strong>Scores en direct</strong><small>Suivre les rencontres en cours</small></span><b>Ouvrir →</b></Link>
  <Link href="/combines" className="home-shortcut"><span className="home-shortcut-icon">▦</span><span><strong>Combinés</strong><small>Retrouver les sélections combinées</small></span><b>Ouvrir →</b></Link>

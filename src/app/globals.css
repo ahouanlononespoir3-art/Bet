@@ -403,3 +403,31 @@ html[data-density="compact"] .stack{gap:10px}
 .about-sports span{padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:12px;font-weight:700}
 .about-disclaimer{font-size:11px;line-height:1.6;padding:0 3px}
 @media(max-width:650px){.about-sports{grid-template-columns:repeat(2,minmax(0,1fr))}.about-steps,.about-list{font-size:12px}}
+
+
+/* Team badges: consistent presentation across all match surfaces */
+.home-featured-teams{display:flex;align-items:center;gap:12px;margin:8px 0 15px}
+.home-featured-teams h2{margin:0;min-width:0}
+.home-ranking-teamline{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:3px}
+.home-ranking-teamline>strong{display:inline!important;font-size:13px!important}
+.home-ranking-teamline>span:not(.team-logo){color:var(--muted)}
+.calendar-event-team{display:flex;align-items:center;gap:7px;min-width:0}
+.calendar-event-team strong{min-width:0;overflow-wrap:anywhere}
+.live-teams{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px;margin:16px 0 10px}
+.live-team{display:flex;align-items:center;gap:8px;min-width:0}
+.live-team:last-child{justify-content:flex-end}
+.live-team strong{min-width:0;overflow-wrap:anywhere}
+.live-team .team-logo{width:34px;height:34px}
+@media(max-width:620px){
+ .home-featured-teams{gap:7px}
+ .home-featured-teams .team-logo{width:38px!important;height:38px!important}
+ .home-featured-teams h2{font-size:clamp(17px,5vw,24px)}
+ .home-ranking-teamline{gap:4px}
+ .home-ranking-teamline .team-logo{width:21px!important;height:21px!important}
+ .home-ranking-teamline>strong{font-size:11px!important}
+ .calendar-event-team{gap:5px}
+ .calendar-event-team .team-logo{width:24px!important;height:24px!important}
+ .live-team{gap:5px}
+ .live-team .team-logo{width:27px!important;height:27px!important}
+ .live-team strong{font-size:12px}
+}
