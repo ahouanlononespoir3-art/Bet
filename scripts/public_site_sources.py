@@ -340,23 +340,33 @@ def _visible_fixture_records(source: dict, url: str, page: _Page,
                              events: list[dict], stamp: str) -> list[dict]:
     records = []
     text = " ".join(page.text)
+    normalized_text = _norm(text)
     date_hint = _page_date_hint(text, stamp)
     if source["id"] == "365scores":
-        for _, label in page.links:
-            match = re.search(r"^(.+?)\s+(\d{1,2}:\d{2})\s+(.+)$", label.strip())
-            if not match:
+        seen = set()
+        for clock in re.finditer(r"(?<!\d)(\d{1,2}):(\d{2})(?!\d)", text):
+            hour, minute = int(clock.group(1)), int(clock.group(2))
+            if hour > 23 or minute > 59:
                 continue
-            event, reversed_teams = _match_visible_event(match.group(1), match.group(3), date_hint,
-                tuple(map(int,match.group(2).split(":"))), events, source["sport"], stamp)
-            if event:
-                records.append(_record(source,"fixture",{"eventId":event["id"],"metric":"kickoff_confirmation",
-                    "value":match.group(2),"startsAt":event["startsAt"],"url":url},stamp))
+            window = _norm(text[max(0,clock.start()-110):min(len(text),clock.end()+110)])
+            for event in events:
+                if event.get("sport") != "football" or event.get("status") != "scheduled" or event["id"] in seen:
+                    continue
+                start = _date(event.get("startsAt"))
+                if not start or (date_hint and start.date() != date_hint):
+                    continue
+                if abs(start.hour*60+start.minute-(hour*60+minute)) > 12*60:
+                    continue
+                if _norm(event.get("home","")) in window and _norm(event.get("away","")) in window:
+                    records.append(_record(source,"fixture",{"eventId":event["id"],"metric":"kickoff_confirmation",
+                        "value":f"{hour:02d}:{minute:02d}","startsAt":event["startsAt"],"url":url},stamp))
+                    seen.add(event["id"])
     if source["id"] in {"flashscore","followyourplayer"}:
         for _, label in page.links:
             match = re.search(r"^(.+?)\s+(?:[-–]|\bVS\b|\bvs\b)\s+(.+)$", label.strip(), re.I)
             if not match:
                 continue
-            event, reversed_teams = _match_visible_event(match.group(1),match.group(2),date_hint,
+            event, _ = _match_visible_event(match.group(1),match.group(2),date_hint,
                 _time_hint(label),events,source["sport"],stamp)
             if event:
                 records.append(_record(source,"fixture",{"eventId":event["id"],"metric":"fixture_confirmation",
@@ -386,18 +396,23 @@ def _market_pick(label: str, event: dict, reversed_teams: bool) -> tuple[str,str
 def _eagle_prediction_records(source: dict, url: str, page: _Page,
                               events: list[dict], stamp: str) -> list[dict]:
     records = []
-    date_hint = _page_date_hint(" ".join(page.text),stamp)
-    for index, label in enumerate(page.text):
-        fixture = re.search(r"(?:(\d{1,2}:\d{2})\s+)?(.+?)\s+V\.?S\.?\s+(.+)",label.strip(),re.I)
-        if not fixture:
-            continue
+    text = " ".join(page.text)
+    date_hint = _page_date_hint(text,stamp)
+    fixture_pattern = re.compile(
+        r"(?:(\d{1,2}:\d{2})\s+)?([A-Z][A-Za-zÀ-ÿ0-9 .'-]{1,55}?)\s+V\.?S\.?\s+([A-Z][A-Za-zÀ-ÿ0-9 .'-]{1,55}?)(?=\s+(?:Over|Under|Both Teams?|Double Chance|Straight Win|Correct Score|Draw|[A-Z][A-Za-zÀ-ÿ .'-]+ Win|View Prediction)|$)",
+        re.I,
+    )
+    for fixture in fixture_pattern.finditer(text):
         kickoff = tuple(map(int,fixture.group(1).split(":"))) if fixture.group(1) else None
         event, reversed_teams = _match_visible_event(fixture.group(2),fixture.group(3),date_hint,
             kickoff,events,source["sport"],stamp)
         if not event:
             continue
-        context = " ".join(page.text[index+1:index+5])
-        candidates = re.findall(r"(?:Over|Under)\s+[0-9]+(?:\.[0-9]+)?\s+Goals?|Both Teams? to Score|Double Chance|Straight Win|Correct Score|Draw|[A-Z][A-Za-zÀ-ÿ .'-]+ Win",context,re.I)
+        context = text[fixture.end():fixture.end()+180]
+        candidates = re.findall(
+            r"(?:Over|Under)\s+[0-9]+(?:\.[0-9]+)?\s+Goals?|Both Teams? to Score|Double Chance|Straight Win|Correct Score|Draw|[A-Z][A-Za-zÀ-ÿ .'-]+ Win",
+            context,re.I
+        )
         for pick in candidates:
             normalized = _market_pick(pick,event,reversed_teams)
             if not normalized:
@@ -412,8 +427,7 @@ def _match_detail_records(source: dict, url: str, page: _Page,
     text = " ".join(page.text)
     records = []
     if source["id"] == "stats360" and "/match/" in urllib.parse.urlparse(url).path:
-        heading = next((x for x in page.text if re.search(r"\s[-–]\s",x) and len(x)<140), "")
-        pair = re.search(r"^(.+?)\s[-–]\s(.+?)(?:\s*[·|:]|$)",heading)
+        pair = re.search(r"([A-Z][A-Za-zÀ-ÿ0-9 .'-]{1,55}?)\s[-–]\s([A-Z][A-Za-zÀ-ÿ0-9 .'-]{1,55}?)\s*[·|:]",text)
         if pair:
             date_hint = _page_date_hint(text,stamp)
             time_hint = _time_hint(text)
@@ -429,8 +443,7 @@ def _match_detail_records(source: dict, url: str, page: _Page,
                     records.append(_record(source,"stat",{"eventId":event["id"],"metric":"competition_round",
                         "value":comp.group(0)[:120],"startsAt":event["startsAt"],"url":url},stamp))
     if source["id"] == "golsinyali" and "/match/" in urllib.parse.urlparse(url).path:
-        heading = next((x for x in page.text if "pronostic du match" in x.lower()), "")
-        pair = re.search(r"^(.+?)\s+vs\s+(.+?)\s+Pronostic du match",heading,re.I)
+        pair = re.search(r"([A-Z][A-Za-zÀ-ÿ0-9 .'-]{1,55}?)\s+vs\s+([A-Z][A-Za-zÀ-ÿ0-9 .'-]{1,55}?)\s+Pronostic du match",text,re.I)
         if pair:
             date_hint = _page_date_hint(text,stamp)
             time_hint = _time_hint(text)
@@ -438,10 +451,9 @@ def _match_detail_records(source: dict, url: str, page: _Page,
                 events,source["sport"],stamp)
             if event:
                 summary = ""
-                if "Résumé IA du Match" in page.text:
-                    start = page.text.index("Résumé IA du Match")+1
-                    end = next((i for i,x in enumerate(page.text[start:],start) if x.startswith("Source:")),len(page.text))
-                    summary = " ".join(page.text[start:end]).strip()
+                marker = re.search(r"Résumé IA du Match\s+(.+?)\s+Source:",text,re.I)
+                if marker:
+                    summary = marker.group(1).strip()
                 if summary:
                     records.append(_record(source,"analysis",{"eventId":event["id"],"metric":"AI match summary",
                         "value":summary[:1200],"startsAt":event["startsAt"],"url":url},stamp))
@@ -526,9 +538,11 @@ def _extract_page(source: dict, url: str, page: _Page, events: list[dict], stamp
             types = node.get("@type", [])
             types = [types] if isinstance(types, str) else types
             job = str(node.get("jobTitle") or "").lower()
-            is_athlete = any(str(t).lower() == "athlete" for t in types) or (
-                any(str(t).lower() == "person" for t in types)
-                and bool(re.search(r"player|footballer|athlete|joueur", job))
+            is_athlete = source["id"] in {"transfermarkt","followyourplayer","stats360","fbref","whoscored"} and (
+                any(str(t).lower() == "athlete" for t in types) or (
+                    any(str(t).lower() == "person" for t in types)
+                    and bool(re.search(r"player|footballer|athlete|joueur", job))
+                )
             )
             if not is_athlete:
                 continue

@@ -83,7 +83,8 @@ class PublicSiteSourceTests(unittest.TestCase):
         source = next(row for row in SOURCES if row["id"] == "eaglepredict")
         page = _Page()
         page.feed("<p>Today's Football Predictions - Monday, 21/12/2026</p>"
-                  "<a>21:00 Chelsea V.S Aston Villa</a><p>Over 2.5 Goals</p>")
+                  "<a><span>21:00</span><span>Chelsea</span><span>V.S</span><span>Aston Villa</span></a>"
+                  "<p>Over 2.5 Goals</p>")
         events = [{
             "id":"fixture-1","sport":"football","home":"Chelsea","away":"Aston Villa",
             "startsAt":"2026-12-21T21:00:00Z","status":"scheduled"
