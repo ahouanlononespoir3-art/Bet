@@ -16,7 +16,7 @@ const event=football("future","A","B","2024-03-01");
 const now=new Date("2024-02-20T12:00:00Z");
 const prediction=analyze(event,[...history,event],[],now);
 assert.equal(prediction.eventId,event.id);
-assert.equal(prediction.picks.length,4,"Football should always have the main pick and three complementary markets.");
+assert(prediction.picks.length>=3,"Football should retain the main pick and the verified goal markets.");
 assert.equal(prediction.picks[0].market,"result");
 assert(prediction.confidence>=0&&prediction.confidence<=100);
 assert(["low","medium","good"].includes(prediction.dataQuality??""));
@@ -25,6 +25,11 @@ assert(Math.abs(prediction.outcomes!.reduce((sum,x)=>sum+x.probability,0)-1)<1e-
 const noHistory=analyze({...event,id:"no-history",home:"Unknown A",away:"Unknown B"},[],[],now);
 assert(noHistory.confidence<=35,"Low-data predictions must have capped confidence.");
 assert(noHistory.picks[0].probability<=0.6,"Low-data outcome probabilities must be shrunk toward neutral.");
+assert(!noHistory.picks.some(p=>p.market==="double"),"A neutral 1X2 distribution must not publish a 66.7% double-chance pick as useful information.");
+const externalConflict=analyze({...event,id:"external-conflict"},[],[{source:"single-external-feed",selection:"away",weight:1}],now);
+assert.equal(externalConflict.picks[0].selection,"home","A single opposing external feed must not overturn the internal model consensus.");
+assert(externalConflict.votes.filter(v=>v.source==="Poisson"||v.source==="Elo").every(v=>v.selection==="home"),"The internal model votes should remain explicit.");
+assert(externalConflict.warnings?.some(w=>w.includes("contredisent le consensus")),"External disagreement must be made visible.");
 for(const pick of prediction.picks) assert(pick.probability>=0&&pick.probability<=1);
 const later=football("later","A","B","2030-01-01",[0,99]);
 assert.deepEqual(analyze(event,[...history,event],[],now).picks,analyze(event,[...history,event,later],[],now).picks,"Future results must not influence earlier forecasts.");
@@ -33,7 +38,7 @@ assert.equal(settle(football("unknown","A","B","2024-03-01"),prediction.picks[0]
 assert.equal(settle({...event,status:"postponed"},prediction.picks[0]),"void");
 const nba={...event,id:"nba",sport:"basketball" as const,competition:"nba",competitionName:"NBA",home:"H",away:"V"};
 const nbap=analyze(nba,[],[],now);
-assert.equal(nbap.picks.length,3,"Basketball should have winner, total, and handicap estimates.");
+assert.equal(nbap.picks.length,1,"Basketball exposes only the winner market until a match-specific total/handicap line is verified.");
 assert(nbap.picks.every(x=>x.probability>=0&&x.probability<=1));
 // Tennis uses a neutral-court Elo prior and exposes only the match-winner market
 // until a verified, sport-specific set/game market settlement is available.
@@ -45,18 +50,24 @@ assert(tennisForecast.picks[0].probability>=0.45&&tennisForecast.picks[0].probab
 assert(tennisForecast.confidence<=35,"No-history tennis confidence must remain low.");
 const hockey={...event,id:"hockey",sport:"hockey" as const,competition:"nhl",competitionName:"NHL",home:"H",away:"V"};
 const hockeyp=analyze(hockey,[],[],now);
-assert.equal(hockeyp.picks.length,3,"Hockey should have winner, total-goals, and handicap estimates.");
-assert.equal(settle({...hockey,status:"finished",score:[4,2]},hockeyp.picks[1]),hockeyp.picks[1].selection==="over"?"win":"loss");
+assert.equal(hockeyp.picks.length,1,"Hockey exposes only the winner market without a verified match line.");
 assert(hockeyp.picks.every(x=>x.probability>=0&&x.probability<=1));
 const afl={...event,id:"afl",sport:"australian-football" as const,competition:"afl-1",competitionName:"AFL",home:"H",away:"V"};
 const aflp=analyze(afl,[],[],now);
-assert.equal(aflp.picks.length,3,"AFL should have winner, total-points, and handicap estimates.");
+assert.equal(aflp.picks.length,1,"AFL exposes only the winner market without a verified match line.");
 assert(aflp.picks.every(x=>x.probability>=0&&x.probability<=1));
 const rugby={...event,id:"rugby",sport:"rugby" as const,competition:"rugby-4",competitionName:"Rugby",home:"H",away:"V"};
 const rugbyp=analyze(rugby,[],[],now);
-assert.equal(rugbyp.picks.length,3,"Rugby should have winner, total-points, and handicap estimates.");
+assert.equal(rugbyp.picks.length,1,"Rugby exposes only the winner market without a verified match line.");
 assert.equal(rugbyp.picks[0].market,"result");
 assert(rugbyp.picks.every(x=>x.probability>=0&&x.probability<=1));
+const guardedSports=["basketball","baseball","hockey","american-football","australian-football","rugby","volleyball","table-tennis","handball"] as const;
+for(const sport of guardedSports) {
+  const fixture={...event,id:`guard-${sport}`,sport,competition:`league-${sport}`,competitionName:sport,home:"Home",away:"Away"};
+  const forecast=analyze(fixture,[],[],now);
+  assert.deepEqual(forecast.picks.map(p=>p.market),["result"],`${sport} must not publish generic totals or handicaps without verified event-specific lines.`);
+  assert(forecast.warnings?.some(w=>w.includes("ligne de total ou de handicap")), `${sport} should explain why unsupported markets are hidden.`);
+}
 assert.equal(settle({...rugby,status:"finished",score:[24,24]},rugbyp.picks[0]),rugbyp.picks[0].selection==="draw"?"win":"loss");
 const drawEvent={...rugby,home:"Club",away:"Visiteur"};
 const drawHistory=Array.from({length:24},(_,i)=>({...drawEvent,id:`rugby-draw-${i}`,home:i%2?"Visiteur":"Club",away:i%2?"Club":"Visiteur",startsAt:`2023-${String(Math.floor(i/20)+1).padStart(2,"0")}-${String(i%20+1).padStart(2,"0")}T15:00:00Z`,status:"finished" as const,score:[20,20] as [number,number]}));

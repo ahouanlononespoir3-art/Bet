@@ -87,8 +87,15 @@ export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] 
     {source:modelName,selection:modelSelection(modelHome,d),weight:weights[modelName]??(modelName==="Poisson"?.75:.55)},
     {source:"Elo",selection:modelSelection(elo*(1-d),d),weight:weights.Elo??(modelName==="Poisson"?.25:.45)}
   ];
+  const internalLeader=modelSelection(h,d);
   const external=votes.filter(v=>v.weight>0 && ["home","draw","away"].includes(v.selection) && !modelVotes.some(m=>m.source===v.source));
-  if(external.length) {
+  const externalLeader=external.length
+    ? (["home","draw","away"] as const).map(selection=>({selection,weight:external.filter(v=>v.selection===selection).reduce((n,v)=>n+v.weight,0)})).sort((x,y)=>y.weight-x.weight)[0].selection
+    : null;
+  const externalDisagrees=Boolean(externalLeader && externalLeader!==internalLeader);
+  // External tips can corroborate and strengthen the model, but a single feed must
+  // never reverse the direction unanimously selected by the internal models.
+  if(external.length && !externalDisagrees) {
     const sum=external.reduce((n,v)=>n+v.weight,0), share=.2;
     const shareOf=(selection:string)=>external.filter(v=>v.selection===selection).reduce((n,v)=>n+v.weight,0)/sum;
     h=(1-share)*h+share*shareOf("home");
@@ -108,27 +115,22 @@ export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] 
     {selection:"home", label:event.home, probability:h},
     ...(sports[event.sport].draw ? [{selection:"draw",label:"Match nul",probability:d}] : []),
     {selection:"away",label:event.away,probability:a}
-  ].sort((x,y)=>y.probability-x.probability);
+  ].sort((x,y) => {
+    // Floating-point noise must not turn a mathematically neutral forecast
+    // into an arbitrary draw/away pick. Preserve the explicit home/draw/away order.
+    const delta = y.probability - x.probability;
+    return Math.abs(delta) < 1e-9 ? 0 : delta;
+  });
   const picks: Pick[] = [{market:"result",...result[0]}];
   if (event.sport==="football") {
     const doubles=[{selection:"home-draw",label:event.home+" ou nul",probability:h+d},
       {selection:"draw-away",label:"Nul ou "+event.away,probability:d+a},
       {selection:"home-away",label:"Sans match nul",probability:h+a}].sort((x,y)=>y.probability-x.probability);
-    picks.push({market:"double",...doubles[0]});
+    // A double chance is neutral at 2/3 when the three 1X2 outcomes are equal.
+    // Do not publish it as a useful pick unless it beats that baseline by 4 points.
+    if(doubles[0].probability>2/3+.04) picks.push({market:"double",...doubles[0]});
     picks.push({market:"total25",selection:over>=.5?"over":"under",label:over>=.5?"+ de 2,5 buts":"− de 2,5 buts",probability:Math.max(over,1-over)});
     picks.push({market:"btts",selection:btts>=.5?"yes":"no",label:btts>=.5?"Les deux équipes marquent":"Au moins une équipe sans but",probability:Math.max(btts,1-btts)});
-  } else if(event.sport==="basketball"||event.sport==="baseball"||event.sport==="hockey"||event.sport==="american-football"||event.sport==="australian-football"||event.sport==="rugby"||event.sport==="volleyball"||event.sport==="table-tennis"||event.sport==="handball") {
-    const leagueMean=past.length?past.reduce((n,e)=>n+e.score![0]+e.score![1],0)/past.length:(event.sport==="basketball"?220:event.sport==="baseball"?8.5:event.sport==="hockey"?5.5:event.sport==="australian-football"?160:event.sport==="rugby"?46:event.sport==="volleyball"?4.5:event.sport==="table-tennis"?4.5:event.sport==="handball"?54:44);
-    const spread=event.sport==="basketball"?28:event.sport==="baseball"?4:event.sport==="hockey"?2.8:event.sport==="australian-football"?38:event.sport==="rugby"?22:event.sport==="volleyball"?1.6:event.sport==="table-tennis"?1.4:event.sport==="handball"?8:18;
-    const totalMean=Math.max(1,past.length ? (hs[0]+as[0]) : leagueMean);
-    const line=event.sport==="basketball"?220.5:event.sport==="baseball"?8.5:event.sport==="hockey"?5.5:event.sport==="australian-football"?160.5:event.sport==="rugby"?45.5:event.sport==="volleyball"?3.5:event.sport==="table-tennis"?3.5:event.sport==="handball"?54.5:44.5;
-    const over=1-sigmoid((line+.5-totalMean)/(spread*.55));
-    const totalLabel=event.sport==="volleyball"||event.sport==="table-tennis"?"sets":event.sport==="handball"?"buts":event.sport==="basketball"||event.sport==="american-football"||event.sport==="australian-football"||event.sport==="rugby"||event.sport==="baseball"?"points":"buts";
-    picks.push({market:"total",selection:over>=.5?"over":"under",label:(over>=.5?"+ de ":"− de ")+line.toString().replace(".",",")+" "+totalLabel,probability:Math.max(over,1-over)});
-    const homeEdge=hs[0]-as[0];
-    const handicapLine=event.sport==="basketball"?5.5:event.sport==="baseball"?1.5:event.sport==="hockey"?1.5:event.sport==="australian-football"?12.5:event.sport==="rugby"?5.5:event.sport==="volleyball"?1.5:event.sport==="table-tennis"?1.5:event.sport==="handball"?4.5:3.5;
-    const cover=sigmoid((homeEdge-handicapLine)/(spread*.2));
-    picks.push({market:"handicap",selection:cover>=.5?"home":"away",label:(cover>=.5?event.home+" − ":"")+handicapLine.toString().replace(".",",")+(cover>=.5?" points": " · "+event.away+" + "+handicapLine.toString().replace(".",",")),probability:Math.max(cover,1-cover)});
   }
   const valid=[...modelVotes,...external].filter(v=>v.weight>0 && ["home","draw","away"].includes(v.selection));
   const weight=valid.reduce((s,v)=>s+v.weight,0);
@@ -140,6 +142,9 @@ export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] 
   if(sample<5) warnings.push("Historique trop limité : les probabilités sont fortement rapprochées d'une estimation neutre.");
   else if(sample<8) warnings.push("Échantillon encore réduit : interpréter les probabilités avec prudence.");
   warnings.push("Les cotes 1xBet disponibles sont affichées comme référence de marché et utilisées pour calculer les cotes combinées; elles ne modifient pas les probabilités MONEY. Les absences, blessures, compositions et météo ne sont pas intégrées faute de flux vérifiés.");
+  if(event.sport!=="football") warnings.push("Seul le marché vainqueur est publié pour ce sport : aucune ligne de total ou de handicap propre à cette rencontre n'a été vérifiée. Les marchés correspondants sont masqués plutôt que calculés avec une ligne générique.");
+  if(event.sport==="football" && !picks.some(p=>p.market==="double")) warnings.push("Double chance masquée : sa probabilité ne dépasse pas suffisamment le niveau neutre de 66,7 %. Un taux élevé sans avantage mesurable n'est pas présenté comme un signal utile.");
+  if(externalDisagrees) warnings.push("Les pronostics externes contredisent le consensus des modèles internes : ils sont signalés mais ne renversent pas seuls la sélection MONEY.");
   if(!external.length) warnings.push("Aucun pronostic externe indépendant vérifié n'a été reçu pour cette rencontre.");
   return {eventId:event.id,generatedAt:now.toISOString(),picks,outcomes:result,confidence,sample,agreement,votes:valid,
     dataQuality:sample>=10?"good":sample>=5?"medium":"low",
