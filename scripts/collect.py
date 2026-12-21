@@ -30,38 +30,88 @@ def fetch_text(url, accept):
         "Accept":accept})
     with urllib.request.urlopen(req,timeout=15) as res: return res.read().decode("utf-8","replace")
 # API-Sports quota is shared by products using the same account key.
-# Persist successful responses for the UTC day and cap real calls below the 100/day plan.
+# Persist every reservation atomically before making the network request.
+import atexit, threading
 API_SPORTS_CACHE_FILE=os.getenv("API_SPORTS_CACHE_FILE","data/api-sports-cache.json")
-API_SPORTS_DAILY_BUDGET=max(1,min(95,int(os.getenv("API_SPORTS_DAILY_BUDGET","90"))))
+try:
+    API_SPORTS_DAILY_BUDGET=max(1,min(95,int(os.getenv("API_SPORTS_DAILY_BUDGET","90"))))
+except (TypeError,ValueError):
+    API_SPORTS_DAILY_BUDGET=90
+def _empty_api_sports_cache():
+    return {"date":NOW.date().isoformat(),"requests_total":0,"requests_by_api":{},"responses":{}}
 try:
     with open(API_SPORTS_CACHE_FILE,encoding="utf-8") as cache_file:
         API_SPORTS_CACHE=json.load(cache_file)
-    if API_SPORTS_CACHE.get("date")!=NOW.date().isoformat():
-        API_SPORTS_CACHE={"date":NOW.date().isoformat(),"requests_by_api":{},"responses":{}}
-except (OSError,ValueError,AttributeError):
-    API_SPORTS_CACHE={"date":NOW.date().isoformat(),"requests_by_api":{},"responses":{}}
-API_SPORTS_CACHE.setdefault("responses",{})
+    if not isinstance(API_SPORTS_CACHE,dict) or API_SPORTS_CACHE.get("date")!=NOW.date().isoformat():
+        API_SPORTS_CACHE=_empty_api_sports_cache()
+except (OSError,ValueError,TypeError,AttributeError):
+    API_SPORTS_CACHE=_empty_api_sports_cache()
+API_SPORTS_CACHE.setdefault("requests_total",sum((API_SPORTS_CACHE.get("requests_by_api") or {}).values()))
 API_SPORTS_CACHE.setdefault("requests_by_api",{})
+API_SPORTS_CACHE.setdefault("responses",{})
+def save_api_sports_cache():
+    directory=os.path.dirname(API_SPORTS_CACHE_FILE) or "."
+    try:
+        os.makedirs(directory,exist_ok=True)
+        temporary=API_SPORTS_CACHE_FILE+".tmp"
+        with open(temporary,"w",encoding="utf-8") as cache_file:
+            json.dump(API_SPORTS_CACHE,cache_file,separators=(",",":"),ensure_ascii=False)
+            cache_file.flush()
+            os.fsync(cache_file.fileno())
+        os.replace(temporary,API_SPORTS_CACHE_FILE)
+        return True
+    except (OSError,TypeError,ValueError) as exc:
+        print(f"ERREUR: compteur API-Sports non persiste ({type(exc).__name__}); appels API bloques.")
+        return False
+atexit.register(save_api_sports_cache)
+API_SPORTS_CACHE_LOCK=threading.RLock()
 class DailyQuotaBudgetExceeded(RuntimeError):
     pass
 def fetch_api_sports(url, key):
-    cached=API_SPORTS_CACHE["responses"].get(url)
-    if cached is not None:
-        return cached
-    api_host=urllib.parse.urlparse(url).netloc.lower()
-    used=API_SPORTS_CACHE["requests_by_api"].get(api_host,0)
-    if used>=API_SPORTS_DAILY_BUDGET:
-        raise DailyQuotaBudgetExceeded(f"Budget quotidien atteint pour {api_host}; appels bloqués.")
-    API_SPORTS_CACHE["requests_by_api"][api_host]=used+1
-    req=urllib.request.Request(url,headers={"x-apisports-key":key})
-    opener=urllib.request.build_opener()
-    opener.addheaders=[]
-    with opener.open(req,timeout=15) as res:
-        payload=json.load(res)
-    if isinstance(payload,dict):
-        # Cache provider errors too: retrying the same failing endpoint wastes a daily call.
+    # The refresh workflow concurrency group serializes independent collector processes.
+    with API_SPORTS_CACHE_LOCK:
+        cached=API_SPORTS_CACHE["responses"].get(url)
+        if cached is not None:
+            return cached
+        api_host=urllib.parse.urlparse(url).netloc.lower()
+        used=int(API_SPORTS_CACHE.get("requests_total",0))
+        if used>=API_SPORTS_DAILY_BUDGET:
+            raise DailyQuotaBudgetExceeded(
+                f"Budget global API-Sports atteint ({used}/{API_SPORTS_DAILY_BUDGET}); appels bloqués.")
+        API_SPORTS_CACHE["requests_total"]=used+1
+        API_SPORTS_CACHE["requests_by_api"][api_host]=API_SPORTS_CACHE["requests_by_api"].get(api_host,0)+1
+        if not save_api_sports_cache():
+            API_SPORTS_CACHE["requests_total"]=used
+            API_SPORTS_CACHE["requests_by_api"][api_host]-=1
+            if not API_SPORTS_CACHE["requests_by_api"][api_host]:
+                del API_SPORTS_CACHE["requests_by_api"][api_host]
+            raise DailyQuotaBudgetExceeded("Compteur non sauvegardé; appel API bloqué.")
+        req=urllib.request.Request(url,headers={"x-apisports-key":key})
+        opener=urllib.request.build_opener()
+        opener.addheaders=[]
+        try:
+            with opener.open(req,timeout=15) as res:
+                raw=res.read()
+            try:
+                payload=json.loads(raw.decode("utf-8"))
+            except (UnicodeDecodeError,ValueError,TypeError):
+                payload={"errors":{"invalid_json":"Réponse JSON invalide du fournisseur."}}
+        except urllib.error.HTTPError as exc:
+            raw=exc.read(8192).decode("utf-8","replace")
+            try:
+                payload=json.loads(raw) if raw else {}
+            except (ValueError,TypeError):
+                payload={}
+            if not isinstance(payload,dict): payload={}
+            payload.setdefault("errors",{"http":f"HTTP {exc.code}"})
+        except (urllib.error.URLError,TimeoutError) as exc:
+            payload={"errors":{"network":type(exc).__name__}}
+        if not isinstance(payload,dict):
+            payload={"errors":{"invalid_response":"Réponse API non conforme."}}
         API_SPORTS_CACHE["responses"][url]=payload
-    return payload
+        if not save_api_sports_cache():
+            raise DailyQuotaBudgetExceeded("Réponse reçue mais cache non sauvegardé; nouvel appel bloqué.")
+        return payload
 def api_error_label(payload):
     """Expose provider diagnostics without ever logging request headers or API keys."""
     errors=payload.get("errors") if isinstance(payload,dict) else None
@@ -415,6 +465,16 @@ quota_limited=any(used>=API_SPORTS_DAILY_BUDGET for used in API_SPORTS_CACHE["re
 report("api-sports-budget","API-Sports — compteur de quota","https://www.api-sports.io/",0,
        "limited" if quota_limited else "ok",
        f"Compteur indépendant par API et par hôte (jour UTC): {quota_summary}. Cache quotidien actif.")
+
+# Persist and expose the shared daily account quota.
+save_api_sports_cache()
+quota_used=int(API_SPORTS_CACHE.get("requests_total",0))
+quota_remaining=max(0,API_SPORTS_DAILY_BUDGET-quota_used)
+quota_summary="; ".join(f"{host}: {used}" for host,used in sorted(API_SPORTS_CACHE["requests_by_api"].items())) or "aucun appel"
+report("api-sports-budget","API-Sports — compteur de quota","https://api-sports.io/",0,
+       "limited" if quota_remaining==0 else "ok",
+       f"Quota global du compte (jour UTC): {quota_used}/{API_SPORTS_DAILY_BUDGET}; "
+       f"{quota_remaining} restant(s). Répartition par hôte: {quota_summary}. Cache quotidien actif.")
 
 token=os.getenv("FOOTBALL_DATA_TOKEN","")
 if token:
