@@ -25,7 +25,7 @@ export type BookmakerFeedMetadata = {
 };
 export type PublicSourceRecord = {
   id: string; sourceId: string; source: string;
-  category: "result" | "prediction" | "odds" | "stat" | "player";
+  category: "fixture" | "result" | "prediction" | "analysis" | "odds" | "stat" | "player";
   eventId: string | null; entity: string | null; metric: string | null; value: string | null;
   market: string | null; selection: string | null; probability: number | null; odds: number | null;
   label: string | null; startsAt: string | null; url: string; capturedAt: string;

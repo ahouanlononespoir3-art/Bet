@@ -22,13 +22,13 @@ from html.parser import HTMLParser
 
 UTC = dt.timezone.utc
 MAX_PAGE_BYTES = 1_500_000
-MAX_DETAIL_PAGES = 2
+MAX_DETAIL_PAGES = 3
 ROBOTS: dict[str, urllib.robotparser.RobotFileParser] = {}
 
 # Only sites for which the user reports explicit permission are listed.
 # BeSoccer remains excluded. Understat's repository is code, not a data source.
 SOURCES = [
-    {"id":"365scores","name":"365Scores","url":"https://www.365scores.com/fr/football/match-fixtures","category":"fixtures_results","sport":"multi"},
+    {"id":"365scores","name":"365Scores","url":"https://www.365scores.com/fr/football/match-fixtures","category":"fixtures_results","sport":"football"},
     {"id":"oddspedia","name":"Oddspedia","url":"https://oddspedia.com/fr","category":"odds","sport":"multi"},
     {"id":"stats360","name":"Stats360","url":"https://stats360.games/","category":"predictions_stats","sport":"football"},
     {"id":"sportsiqo","name":"SportsIqo","url":"https://sportsiqo.com/competitions","category":"predictions_stats","sport":"football"},
@@ -49,8 +49,8 @@ SOURCES = [
 PATH_TERMS = {
     "fixtures_results": ("fixture","match","schedule","result","score","calendar","calendrier","game"),
     "odds": ("odds","odd","cote","bet","market","bookmaker"),
-    "predictions": ("prediction","pronostic","tip","pick","preview","analyse","analysis"),
-    "stats": ("stat","team","player","match","performance","squad","effectif"),
+    "predictions": ("prediction","pronostic","tip","pick","preview","analyse","analysis","match"),
+    "stats": ("stat","team","player","match","performance","squad","effectif","score","live"),
     "players": ("player","profile","squad","transfer","transfert","joueur"),
 }
 
@@ -177,7 +177,7 @@ def _fetch(url: str, expected_host: str) -> str:
         raise ValueError("Page dépassant la limite de taille.")
     return raw.decode("utf-8", "replace")
 
-def _links_to_crawl(page: _Page, base_url: str, category: str) -> list[str]:
+def _links_to_crawl(page: _Page, base_url: str, category: str, source_id: str = "") -> list[str]:
     host = urllib.parse.urlparse(base_url).hostname
     terms = PATH_TERMS["odds"] if "odds" in category else (
         PATH_TERMS["predictions"] if "prediction" in category else (
@@ -193,9 +193,19 @@ def _links_to_crawl(page: _Page, base_url: str, category: str) -> list[str]:
         if parsed.scheme != "https" or parsed.hostname != host:
             continue
         path = (parsed.path + " " + label).lower()
-        if any(term in path for term in terms) and url.split("#", 1)[0] != base_url:
+        preferred = (
+            (source_id == "eaglepredict" and "today-football-predictions" in path)
+            or (source_id in {"stats360", "golsinyali"} and "/match/" in parsed.path)
+            or (source_id == "followyourplayer" and "live-scores" in parsed.path)
+        )
+        if (preferred or any(term in path for term in terms)) and url.split("#", 1)[0] != base_url:
             selected.append(url.split("#", 1)[0])
-    return list(dict.fromkeys(selected))[:MAX_DETAIL_PAGES]
+    unique = list(dict.fromkeys(selected))
+    if source_id == "eaglepredict":
+        unique.sort(key=lambda u: 0 if "today-football-predictions" in u else 1)
+    elif source_id in {"stats360", "golsinyali"}:
+        unique.sort(key=lambda u: 0 if "/match/" in urllib.parse.urlparse(u).path else 1)
+    return unique[:MAX_DETAIL_PAGES]
 
 def _date(value) -> dt.datetime | None:
     if not value:
@@ -260,6 +270,182 @@ def _explicit_pick(text: str) -> str | None:
             if value and not re.search(r"\b(bonus|inscription|publicité|pariez maintenant)\b", value, re.I):
                 return value[:180]
     return None
+
+MONTHS = {
+    "janvier":1,"jan":1,"février":2,"fevrier":2,"févr":2,"févr.":2,"mars":3,
+    "avril":4,"avr":4,"mai":5,"juin":6,"juillet":7,"juil":7,"août":8,"aout":8,
+    "septembre":9,"sept":9,"octobre":10,"oct":10,"novembre":11,"nov":11,
+    "décembre":12,"decembre":12,"déc":12,"déc.":12,"dec":12,"dec.":12,
+}
+
+def _page_date_hint(text: str, stamp: str) -> dt.date | None:
+    current = _date(stamp)
+    default_year = current.year if current else dt.datetime.now(UTC).year
+    match = re.search(r"(?<!\d)(20\d{2})[-/](\d{1,2})[-/](\d{1,2})", text)
+    if match:
+        try: return dt.date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
+        except ValueError: pass
+    match = re.search(r"(?<!\d)(\d{1,2})[/-](\d{1,2})[/-](20\d{2})", text)
+    if match:
+        try: return dt.date(int(match.group(3)), int(match.group(2)), int(match.group(1)))
+        except ValueError: pass
+    match = re.search(r"(?<!\d)(\d{1,2})\s+([A-Za-zÀ-ÿ.]+)(?:\s+(20\d{2}))?", text, re.I)
+    if match:
+        month = MONTHS.get(match.group(2).lower())
+        if month:
+            year = int(match.group(3)) if match.group(3) else default_year
+            try: return dt.date(year, month, int(match.group(1)))
+            except ValueError: pass
+    if re.search(r"\b(today|aujourd'hui|du jour)\b", text, re.I) and current:
+        return current.date()
+    return None
+
+def _time_hint(text: str) -> tuple[int, int] | None:
+    match = re.search(r"(?<!\d)(\d{1,2})\s*h\s*(\d{2})(?!\d)", text, re.I)
+    if not match:
+        match = re.search(r"(?<!\d)(\d{1,2}):(\d{2})(?!\d)", text)
+    if not match:
+        return None
+    hour, minute = int(match.group(1)), int(match.group(2))
+    return (hour, minute) if hour < 24 and minute < 60 else None
+
+def _match_visible_event(home: str, away: str, date_hint: dt.date | None,
+                         time_hint: tuple[int, int] | None, events: list[dict],
+                         sport: str, stamp: str):
+    when = None
+    if date_hint:
+        hour, minute = time_hint or (12, 0)
+        when = dt.datetime.combine(date_hint, dt.time(hour, minute), tzinfo=UTC)
+    if when:
+        return _match_event({"home":home,"away":away,"startsAt":when.isoformat()}, events, sport)
+    current = _date(stamp) or dt.datetime.now(UTC)
+    h, a = _norm(home), _norm(away)
+    candidates = []
+    for event in events:
+        if sport != "multi" and event.get("sport") != sport:
+            continue
+        start = _date(event.get("startsAt"))
+        if not start or event.get("status") not in {"scheduled","finished"}:
+            continue
+        if abs((start-current).total_seconds()) > 48*3600:
+            continue
+        eh, ea = _norm(event.get("home","")), _norm(event.get("away",""))
+        direct = difflib.SequenceMatcher(None,h,eh).ratio() >= .88 and difflib.SequenceMatcher(None,a,ea).ratio() >= .88
+        reverse = difflib.SequenceMatcher(None,h,ea).ratio() >= .88 and difflib.SequenceMatcher(None,a,eh).ratio() >= .88
+        if direct or reverse:
+            candidates.append((event, reverse and not direct))
+    return candidates[0] if len(candidates)==1 else (None,False)
+
+def _visible_fixture_records(source: dict, url: str, page: _Page,
+                             events: list[dict], stamp: str) -> list[dict]:
+    records = []
+    text = " ".join(page.text)
+    date_hint = _page_date_hint(text, stamp)
+    if source["id"] == "365scores":
+        for _, label in page.links:
+            match = re.search(r"^(.+?)\s+(\d{1,2}:\d{2})\s+(.+)$", label.strip())
+            if not match:
+                continue
+            event, reversed_teams = _match_visible_event(match.group(1), match.group(3), date_hint,
+                tuple(map(int,match.group(2).split(":"))), events, source["sport"], stamp)
+            if event:
+                records.append(_record(source,"fixture",{"eventId":event["id"],"metric":"kickoff_confirmation",
+                    "value":match.group(2),"startsAt":event["startsAt"],"url":url},stamp))
+    if source["id"] in {"flashscore","followyourplayer"}:
+        for _, label in page.links:
+            match = re.search(r"^(.+?)\s+(?:[-–]|\bVS\b|\bvs\b)\s+(.+)$", label.strip(), re.I)
+            if not match:
+                continue
+            event, reversed_teams = _match_visible_event(match.group(1),match.group(2),date_hint,
+                _time_hint(label),events,source["sport"],stamp)
+            if event:
+                records.append(_record(source,"fixture",{"eventId":event["id"],"metric":"fixture_confirmation",
+                    "value":"visible public fixture","startsAt":event["startsAt"],"url":url},stamp))
+    return records
+
+def _market_pick(label: str, event: dict, reversed_teams: bool) -> tuple[str,str] | None:
+    value = " ".join(label.lower().split())
+    if re.search(r"\bover\s+([0-9]+(?:\.[0-9]+)?)",value):
+        line = re.search(r"\bover\s+([0-9]+(?:\.[0-9]+)?)",value).group(1)
+        return ("total", "over "+line)
+    if re.search(r"\bunder\s+([0-9]+(?:\.[0-9]+)?)",value):
+        line = re.search(r"\bunder\s+([0-9]+(?:\.[0-9]+)?)",value).group(1)
+        return ("total", "under "+line)
+    if re.search(r"both teams? to score|\bbtts\b|les deux équipes marquent",value):
+        return ("btts","yes")
+    if "double chance" in value:
+        return ("double",label[:120])
+    if "draw" == value.strip() or "match nul" in value:
+        return ("result","draw")
+    if "win" in value or "straight" in value:
+        for side, team in (("home",event["home"]),("away",event["away"])):
+            if _norm(team) in _norm(value):
+                return ("result",side)
+    return None
+
+def _eagle_prediction_records(source: dict, url: str, page: _Page,
+                              events: list[dict], stamp: str) -> list[dict]:
+    records = []
+    date_hint = _page_date_hint(" ".join(page.text),stamp)
+    for index, label in enumerate(page.text):
+        fixture = re.search(r"(?:(\d{1,2}:\d{2})\s+)?(.+?)\s+V\.?S\.?\s+(.+)",label.strip(),re.I)
+        if not fixture:
+            continue
+        kickoff = tuple(map(int,fixture.group(1).split(":"))) if fixture.group(1) else None
+        event, reversed_teams = _match_visible_event(fixture.group(2),fixture.group(3),date_hint,
+            kickoff,events,source["sport"],stamp)
+        if not event:
+            continue
+        context = " ".join(page.text[index+1:index+5])
+        candidates = re.findall(r"(?:Over|Under)\s+[0-9]+(?:\.[0-9]+)?\s+Goals?|Both Teams? to Score|Double Chance|Straight Win|Correct Score|Draw|[A-Z][A-Za-zÀ-ÿ .'-]+ Win",context,re.I)
+        for pick in candidates:
+            normalized = _market_pick(pick,event,reversed_teams)
+            if not normalized:
+                continue
+            market, selection = normalized
+            records.append(_record(source,"prediction",{"eventId":event["id"],"market":market,
+                "selection":selection,"label":pick[:160],"startsAt":event["startsAt"],"url":url},stamp))
+    return records
+
+def _match_detail_records(source: dict, url: str, page: _Page,
+                          events: list[dict], stamp: str) -> list[dict]:
+    text = " ".join(page.text)
+    records = []
+    if source["id"] == "stats360" and "/match/" in urllib.parse.urlparse(url).path:
+        heading = next((x for x in page.text if re.search(r"\s[-–]\s",x) and len(x)<140), "")
+        pair = re.search(r"^(.+?)\s[-–]\s(.+?)(?:\s*[·|:]|$)",heading)
+        if pair:
+            date_hint = _page_date_hint(text,stamp)
+            time_hint = _time_hint(text)
+            event, _ = _match_visible_event(pair.group(1),pair.group(2),date_hint,time_hint,
+                events,source["sport"],stamp)
+            if event:
+                venue = re.search(r"\bStade\s+(.+?)(?:\s+Arbitre|\s+Analyse|$)",text,re.I)
+                if venue:
+                    records.append(_record(source,"stat",{"eventId":event["id"],"metric":"venue",
+                        "value":venue.group(1)[:180],"startsAt":event["startsAt"],"url":url},stamp))
+                comp = re.search(r"([A-Za-zÀ-ÿ0-9 .'-]+)\s+·\s+Journée\s+\d+",text)
+                if comp:
+                    records.append(_record(source,"stat",{"eventId":event["id"],"metric":"competition_round",
+                        "value":comp.group(0)[:120],"startsAt":event["startsAt"],"url":url},stamp))
+    if source["id"] == "golsinyali" and "/match/" in urllib.parse.urlparse(url).path:
+        heading = next((x for x in page.text if "pronostic du match" in x.lower()), "")
+        pair = re.search(r"^(.+?)\s+vs\s+(.+?)\s+Pronostic du match",heading,re.I)
+        if pair:
+            date_hint = _page_date_hint(text,stamp)
+            time_hint = _time_hint(text)
+            event, _ = _match_visible_event(pair.group(1),pair.group(2),date_hint,time_hint,
+                events,source["sport"],stamp)
+            if event:
+                summary = ""
+                if "Résumé IA du Match" in page.text:
+                    start = page.text.index("Résumé IA du Match")+1
+                    end = next((i for i,x in enumerate(page.text[start:],start) if x.startswith("Source:")),len(page.text))
+                    summary = " ".join(page.text[start:end]).strip()
+                if summary:
+                    records.append(_record(source,"analysis",{"eventId":event["id"],"metric":"AI match summary",
+                        "value":summary[:1200],"startsAt":event["startsAt"],"url":url},stamp))
+    return records
 
 def _record(source: dict, category: str, value: dict, stamp: str) -> dict:
     row = {
@@ -339,7 +525,12 @@ def _extract_page(source: dict, url: str, page: _Page, events: list[dict], stamp
         for node in _walk(doc):
             types = node.get("@type", [])
             types = [types] if isinstance(types, str) else types
-            if not any(str(t).lower() in {"person","athlete"} for t in types):
+            job = str(node.get("jobTitle") or "").lower()
+            is_athlete = any(str(t).lower() == "athlete" for t in types) or (
+                any(str(t).lower() == "person" for t in types)
+                and bool(re.search(r"player|footballer|athlete|joueur", job))
+            )
+            if not is_athlete:
                 continue
             name = node.get("name")
             if not name:
@@ -348,6 +539,10 @@ def _extract_page(source: dict, url: str, page: _Page, events: list[dict], stamp
             records.append(_record(source, "player", {
                 "entity":str(name)[:120], "metric":"profile", "value":details[:240], "url":str(node.get("url") or url)
             }, stamp))
+    records.extend(_visible_fixture_records(source,url,page,events,stamp))
+    if source["id"] == "eaglepredict":
+        records.extend(_eagle_prediction_records(source,url,page,events,stamp))
+    records.extend(_match_detail_records(source,url,page,events,stamp))
     return records
 
 def collect_public_site_data(events: list[dict], stamp: str) -> tuple[list[dict], list[dict]]:
@@ -364,25 +559,32 @@ def collect_public_site_data(events: list[dict], stamp: str) -> tuple[list[dict]
             first = _Page()
             first.feed(first_html)
             fetched += 1
-            pages.extend(_links_to_crawl(first, source["url"], source["category"]))
-            for url in list(dict.fromkeys(pages))[:1 + MAX_DETAIL_PAGES]:
-                try:
-                    if url == source["url"]:
-                        page = first
-                    else:
-                        body = _fetch(url, host)
-                        page = _Page()
-                        page.feed(body)
+            pages.extend(_links_to_crawl(first, source["url"], source["category"], source["id"]))
+            visited = set()
+            queue = [(source["url"], first)]
+            while queue and fetched <= 1 + MAX_DETAIL_PAGES:
+                url, page = queue.pop(0)
+                if url in visited:
+                    continue
+                visited.add(url)
+                for row in _extract_page(source, url, page, events, stamp):
+                    records[row["id"]] = row
+                    count += 1
+                if fetched <= MAX_DETAIL_PAGES:
+                    for child in _links_to_crawl(page, url, source["category"], source["id"]):
+                        if child not in visited and child not in {item[0] for item in queue} and fetched + len(queue) < 1 + MAX_DETAIL_PAGES:
+                            queue.append((child, None))
+                if queue and queue[0][1] is None:
+                    next_url, _ = queue.pop(0)
+                    try:
+                        body = _fetch(next_url, host)
+                        next_page = _Page()
+                        next_page.feed(body)
                         fetched += 1
-                    for row in _extract_page(source, url, page, events, stamp):
-                        records[row["id"]] = row
-                        count += 1
-                    if url != source["url"]:
-                        time.sleep(0.25)
-                except PermissionError:
-                    continue
-                except (urllib.error.URLError, TimeoutError, OSError, ValueError):
-                    continue
+                        queue.insert(0,(next_url,next_page))
+                        time.sleep(0.2)
+                    except (PermissionError, urllib.error.URLError, TimeoutError, OSError, ValueError):
+                        visited.add(next_url)
             state = "ok" if count else "limited"
             detail = f"{fetched} page(s) publique(s) consultée(s); {count} donnée(s) structurée(s) exploitable(s)."
             if not count:

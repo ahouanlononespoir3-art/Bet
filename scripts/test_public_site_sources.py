@@ -1,7 +1,7 @@
 import unittest
 
 from scripts.public_site_sources import (
-    SOURCES, _Page, _extract_page, _jsonld_events, _links_to_crawl, _norm,
+    SOURCES, _Page, _eagle_prediction_records, _extract_page, _jsonld_events, _links_to_crawl, _match_detail_records, _norm, _visible_fixture_records,
 )
 
 
@@ -61,7 +61,7 @@ class PublicSiteSourceTests(unittest.TestCase):
             "awayTeam":{"@type":"SportsTeam","name":"Arsenal"},
             "homeTeamScore":2,"awayTeamScore":1,
             "offers":{"@type":"Offer","name":"Over 2.5 odds","price":"1.85"},
-            "performer":{"@type":"Person","name":"Example Player","jobTitle":"Forward"}
+            "performer":{"@type":"Athlete","name":"Example Player","jobTitle":"Forward"}
           }
           </script>
         ''')
@@ -78,6 +78,72 @@ class PublicSiteSourceTests(unittest.TestCase):
         self.assertIn("player", categories)
         self.assertTrue(all(row["url"].startswith("https://") for row in rows))
         self.assertTrue(all(row["eventId"] == "fixture-1" for row in rows if row["category"] != "player"))
+
+    def test_eagle_predict_visible_pick_is_matched_and_normalized(self):
+        source = next(row for row in SOURCES if row["id"] == "eaglepredict")
+        page = _Page()
+        page.feed("<p>Today's Football Predictions - Monday, 21/12/2026</p>"
+                  "<a>21:00 Chelsea V.S Aston Villa</a><p>Over 2.5 Goals</p>")
+        events = [{
+            "id":"fixture-1","sport":"football","home":"Chelsea","away":"Aston Villa",
+            "startsAt":"2026-12-21T21:00:00Z","status":"scheduled"
+        }]
+        rows = _eagle_prediction_records(source, source["url"], page, events, "2026-12-21T10:00:00Z")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["eventId"], "fixture-1")
+        self.assertEqual(rows[0]["market"], "total")
+        self.assertEqual(rows[0]["selection"], "over 2.5")
+
+    def test_goal_signal_public_ai_summary_is_stored_as_analysis_not_as_pick(self):
+        source = next(row for row in SOURCES if row["id"] == "golsinyali")
+        page = _Page()
+        page.feed("<h1>Chelsea vs Aston Villa Pronostic du match — English Premier League — 21 décembre 2026</h1>"
+                  "<p>21:00 Coup d'envoi</p><h2>Résumé IA du Match</h2>"
+                  "<p>Chelsea a marqué lors de ses cinq derniers matchs.</p>"
+                  "<p>Source: Golsinyali.com</p>")
+        events = [{
+            "id":"fixture-1","sport":"football","home":"Chelsea","away":"Aston Villa",
+            "startsAt":"2026-12-21T21:00:00Z","status":"scheduled"
+        }]
+        rows = _match_detail_records(source, "https://www.golsinyali.com/fr/match/3004003/chelsea-aston-villa",
+                                     page, events, "2026-12-21T10:00:00Z")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["category"], "analysis")
+        self.assertIn("Chelsea a marqué", rows[0]["value"])
+
+    def test_stats360_public_match_page_adds_venue_and_round(self):
+        source = next(row for row in SOURCES if row["id"] == "stats360")
+        page = _Page()
+        page.feed("<p>Chelsea - Aston Villa · Premier League : score, compo & analyse IA</p>"
+                  "<p>Premier League · Journée 16</p><p>Coup d'envoi Lundi 21 décembre · 21h00</p>"
+                  "<p>Stade Stamford Bridge, Londres</p><p>Arbitre John Doe</p>")
+        events = [{
+            "id":"fixture-1","sport":"football","home":"Chelsea","away":"Aston Villa",
+            "startsAt":"2026-12-21T21:00:00Z","status":"scheduled"
+        }]
+        rows = _match_detail_records(source, "https://stats360.games/match/chelsea-vs-aston-villa-1557521",
+                                     page, events, "2026-12-21T10:00:00Z")
+        self.assertTrue(any(row["metric"] == "venue" for row in rows))
+        self.assertTrue(any(row["metric"] == "competition_round" for row in rows))
+
+    def test_365scores_fixture_label_matches_using_visible_day_and_time(self):
+        source = next(row for row in SOURCES if row["id"] == "365scores")
+        page = _Page()
+        page.feed("<p>mer., 23 déc.</p><a href='/match/123'>Al Masry 15:00 El Gouna</a>")
+        events = [{
+            "id":"fixture-2","sport":"football","home":"Al Masry","away":"El Gouna",
+            "startsAt":"2026-12-23T15:00:00Z","status":"scheduled"
+        }]
+        rows = _visible_fixture_records(source, source["url"], page, events, "2026-12-21T10:00:00Z")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["eventId"], "fixture-2")
+        self.assertEqual(rows[0]["category"], "fixture")
+
+    def test_author_person_is_not_misclassified_as_player(self):
+        source = next(row for row in SOURCES if row["id"] == "oddscore")
+        page = _Page()
+        page.feed('<script type="application/ld+json">{"@type":"Person","name":"Site Author","jobTitle":"Editor"}</script>')
+        self.assertEqual(_extract_page(source, source["url"], page, [], "2026-12-21T10:00:00Z"), [])
 
     def test_rejects_ambiguous_or_unmatched_fixture_data(self):
         source = next(row for row in SOURCES if row["id"] == "365scores")

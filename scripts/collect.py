@@ -648,10 +648,23 @@ public_source_data = []
 try:
     from public_site_sources import collect_public_site_data
     public_source_data, public_site_providers = collect_public_site_data(list(events.values()), STAMP)
+    existing_public_tips = {(tip.get("eventId"), tip.get("source"), tip.get("market"), tip.get("selection")) for tip in external_tips}
     for row in public_source_data:
         event_id = row.get("eventId")
         if event_id and event_id in events:
             events[event_id]["sources"] = sorted(set(events[event_id].get("sources", [])) | {row["source"]})
+        if row.get("category") != "prediction" or not event_id or not row.get("market") or not row.get("selection"):
+            continue
+        tip = {
+            "eventId": event_id, "source": row["source"], "market": row["market"],
+            "selection": row["selection"], "label": row.get("label") or row["selection"],
+            "probability": row.get("probability"), "publishedAt": row.get("capturedAt") or STAMP,
+            "url": row.get("url") or "", "weight": 1.0,
+        }
+        key = (tip["eventId"], tip["source"], tip["market"], tip["selection"])
+        if key not in existing_public_tips:
+            external_tips.append(tip)
+            existing_public_tips.add(key)
     providers.extend(public_site_providers)
 except Exception as exc:
     providers.append({
