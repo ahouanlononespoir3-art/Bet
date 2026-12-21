@@ -446,39 +446,55 @@ def _match_detail_records(source: dict, url: str, page: _Page,
     records = []
     if source["id"] == "stats360" and "/match/" in urllib.parse.urlparse(url).path:
         pair = re.search(r"([A-Z][A-Za-zÀ-ÿ0-9 .'-]{1,55}?)\s[-–]\s([A-Z][A-Za-zÀ-ÿ0-9 .'-]{1,55}?)\s*[·|:]",text)
+        event = None
         if pair:
-            date_hint = _page_date_hint(text,stamp)
-            time_hint = _time_hint(text)
-            event, _ = _match_visible_event(pair.group(1),pair.group(2),date_hint,time_hint,
-                events,source["sport"],stamp)
-        else:
+            event, _ = _match_visible_event(pair.group(1),pair.group(2),_page_date_hint(text,stamp),
+                _time_hint(text),events,source["sport"],stamp)
+        if not event:
             event, _ = _match_from_slug(url,text,events,source["sport"],stamp)
         if event:
-                venue = re.search(r"\bStade\s+(.+?)(?:\s+Arbitre|\s+Analyse|$)",text,re.I)
-                if venue:
-                    records.append(_record(source,"stat",{"eventId":event["id"],"metric":"venue",
-                        "value":venue.group(1)[:180],"startsAt":event["startsAt"],"url":url},stamp))
-                comp = re.search(r"([A-Za-zÀ-ÿ0-9 .'-]+)\s+·\s+Journée\s+\d+",text)
-                if comp:
-                    records.append(_record(source,"stat",{"eventId":event["id"],"metric":"competition_round",
-                        "value":comp.group(0)[:120],"startsAt":event["startsAt"],"url":url},stamp))
+            venue = None
+            for index, item in enumerate(page.text[:-1]):
+                if _norm(item) == "stade":
+                    venue = page.text[index+1].strip()
+                    break
+            if not venue:
+                match = re.search(r"\bStade\s+(.+?)(?:\s+Arbitre|\s+Analyse|$)",text,re.I)
+                venue = match.group(1).strip() if match else None
+            if venue:
+                records.append(_record(source,"stat",{"eventId":event["id"],"metric":"venue",
+                    "value":venue[:180],"startsAt":event["startsAt"],"url":url},stamp))
+            comp = re.search(r"([A-Za-zÀ-ÿ0-9 .'-]+)\s+·\s+Journée\s+\d+",text)
+            if comp:
+                records.append(_record(source,"stat",{"eventId":event["id"],"metric":"competition_round",
+                    "value":comp.group(0)[:120],"startsAt":event["startsAt"],"url":url},stamp))
     if source["id"] == "golsinyali" and "/match/" in urllib.parse.urlparse(url).path:
         pair = re.search(r"([A-Z][A-Za-zÀ-ÿ0-9 .'-]{1,55}?)\s+vs\s+([A-Z][A-Za-zÀ-ÿ0-9 .'-]{1,55}?)\s+Pronostic du match",text,re.I)
+        event = None
         if pair:
-            date_hint = _page_date_hint(text,stamp)
-            time_hint = _time_hint(text)
-            event, _ = _match_visible_event(pair.group(1),pair.group(2),date_hint,time_hint,
-                events,source["sport"],stamp)
-        else:
+            event, _ = _match_visible_event(pair.group(1),pair.group(2),_page_date_hint(text,stamp),
+                _time_hint(text),events,source["sport"],stamp)
+        if not event:
             event, _ = _match_from_slug(url,text,events,source["sport"],stamp)
         if event:
-                summary = ""
+            summary = ""
+            marker_index = next((i for i,item in enumerate(page.text) if "Résumé IA du Match" in item),None)
+            if marker_index is not None:
+                parts = []
+                for item in page.text[marker_index+1:]:
+                    if item.lower().startswith("source:"):
+                        break
+                    parts.append(item)
+                summary = " ".join(parts).strip()
+                if summary.lower().startswith("golsinyali ai "):
+                    summary = summary[len("Golsinyali AI "):]
+            if not summary:
                 marker = re.search(r"Résumé IA du Match\s+(.+?)\s+Source:",text,re.I)
                 if marker:
                     summary = marker.group(1).strip()
-                if summary:
-                    records.append(_record(source,"analysis",{"eventId":event["id"],"metric":"AI match summary",
-                        "value":summary[:1200],"startsAt":event["startsAt"],"url":url},stamp))
+            if summary:
+                records.append(_record(source,"analysis",{"eventId":event["id"],"metric":"AI match summary",
+                    "value":summary[:1200],"startsAt":event["startsAt"],"url":url},stamp))
     return records
 
 def _record(source: dict, category: str, value: dict, stamp: str) -> dict:
@@ -590,6 +606,7 @@ def collect_public_site_data(events: list[dict], stamp: str) -> tuple[list[dict]
         pages = [source["url"]]
         count = 0
         fetched = 0
+        visited_urls = []
         try:
             first_html = _fetch(source["url"], host)
             first = _Page()
@@ -603,6 +620,7 @@ def collect_public_site_data(events: list[dict], stamp: str) -> tuple[list[dict]
                 if url in visited:
                     continue
                 visited.add(url)
+                visited_urls.append(url)
                 for row in _extract_page(source, url, page, events, stamp):
                     records[row["id"]] = row
                     count += 1
@@ -623,6 +641,7 @@ def collect_public_site_data(events: list[dict], stamp: str) -> tuple[list[dict]
                         visited.add(next_url)
             state = "ok" if count else "limited"
             detail = f"{fetched} page(s) publique(s) consultée(s); {count} donnée(s) structurée(s) exploitable(s)."
+            detail += " Pages: " + ", ".join(urllib.parse.urlparse(item).path for item in visited_urls)
             if not count:
                 detail += " Aucun champ non publié sous une forme reconnue n'a été inventé."
             statuses.append({"id":f"public-site-{source['id']}","name":source["name"],"url":source["url"],
