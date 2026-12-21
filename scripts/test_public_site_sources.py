@@ -130,7 +130,7 @@ class PublicSiteSourceTests(unittest.TestCase):
     def test_365scores_fixture_label_matches_using_visible_day_and_time(self):
         source = next(row for row in SOURCES if row["id"] == "365scores")
         page = _Page()
-        page.feed("<p>mer., 23 déc.</p><a href='/match/123'>Al Masry 15:00 El Gouna</a>")
+        page.feed("<p>mer., 23 déc.</p><a href='/match/123'><span>Al Masry</span><span>15:00</span><span>El Gouna</span></a>")
         events = [{
             "id":"fixture-2","sport":"football","home":"Al Masry","away":"El Gouna",
             "startsAt":"2026-12-23T15:00:00Z","status":"scheduled"
@@ -139,6 +139,34 @@ class PublicSiteSourceTests(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["eventId"], "fixture-2")
         self.assertEqual(rows[0]["category"], "fixture")
+
+    def test_stats360_match_slug_fallback_matches_when_heading_is_missing(self):
+        source = next(row for row in SOURCES if row["id"] == "stats360")
+        page = _Page()
+        page.feed("<p>Coup d'envoi Lundi 21 décembre · 21h00</p>"
+                  "<p>Stade Stamford Bridge, Londres</p><p>Arbitre John Doe</p>")
+        events = [{
+            "id":"fixture-1","sport":"football","home":"Chelsea","away":"Aston Villa",
+            "startsAt":"2026-12-21T21:00:00Z","status":"scheduled"
+        }]
+        rows = _match_detail_records(source, "https://stats360.games/match/chelsea-vs-aston-villa-1557521",
+                                     page, events, "2026-12-21T20:00:00Z")
+        self.assertTrue(any(row["metric"] == "venue" for row in rows))
+
+    def test_goal_signal_match_slug_fallback_keeps_analysis_separate(self):
+        source = next(row for row in SOURCES if row["id"] == "golsinyali")
+        page = _Page()
+        page.feed("<p>21 décembre 2026 21:00</p><h2>Résumé IA du Match</h2>"
+                  "<p>Chelsea a marqué lors de ses cinq derniers matchs.</p>"
+                  "<p>Source: Golsinyali.com</p>")
+        events = [{
+            "id":"fixture-1","sport":"football","home":"Chelsea","away":"Aston Villa",
+            "startsAt":"2026-12-21T21:00:00Z","status":"scheduled"
+        }]
+        rows = _match_detail_records(source, "https://www.golsinyali.com/fr/match/3004003/chelsea-aston-villa",
+                                     page, events, "2026-12-21T20:00:00Z")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["category"], "analysis")
 
     def test_author_person_is_not_misclassified_as_player(self):
         source = next(row for row in SOURCES if row["id"] == "oddscore")

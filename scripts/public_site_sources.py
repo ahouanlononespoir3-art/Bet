@@ -422,6 +422,24 @@ def _eagle_prediction_records(source: dict, url: str, page: _Page,
                 "selection":selection,"label":pick[:160],"startsAt":event["startsAt"],"url":url},stamp))
     return records
 
+def _match_from_slug(url: str, text: str, events: list[dict], sport: str, stamp: str):
+    path = urllib.parse.unquote(urllib.parse.urlparse(url).path)
+    slug = _norm(path.rsplit("/",1)[-1])
+    date_hint = _page_date_hint(text,stamp)
+    time_hint = _time_hint(text)
+    candidates = []
+    for event in events:
+        if sport != "multi" and event.get("sport") != sport:
+            continue
+        home, away = _norm(event.get("home","")), _norm(event.get("away",""))
+        if not home or not away or home not in slug or away not in slug:
+            continue
+        matched, reversed_teams = _match_visible_event(event["home"],event["away"],date_hint,time_hint,
+            events,sport,stamp)
+        if matched and matched.get("id") == event.get("id"):
+            candidates.append((event,reversed_teams))
+    return candidates[0] if len(candidates)==1 else (None,False)
+
 def _match_detail_records(source: dict, url: str, page: _Page,
                           events: list[dict], stamp: str) -> list[dict]:
     text = " ".join(page.text)
@@ -433,7 +451,9 @@ def _match_detail_records(source: dict, url: str, page: _Page,
             time_hint = _time_hint(text)
             event, _ = _match_visible_event(pair.group(1),pair.group(2),date_hint,time_hint,
                 events,source["sport"],stamp)
-            if event:
+        else:
+            event, _ = _match_from_slug(url,text,events,source["sport"],stamp)
+        if event:
                 venue = re.search(r"\bStade\s+(.+?)(?:\s+Arbitre|\s+Analyse|$)",text,re.I)
                 if venue:
                     records.append(_record(source,"stat",{"eventId":event["id"],"metric":"venue",
@@ -449,7 +469,9 @@ def _match_detail_records(source: dict, url: str, page: _Page,
             time_hint = _time_hint(text)
             event, _ = _match_visible_event(pair.group(1),pair.group(2),date_hint,time_hint,
                 events,source["sport"],stamp)
-            if event:
+        else:
+            event, _ = _match_from_slug(url,text,events,source["sport"],stamp)
+        if event:
                 summary = ""
                 marker = re.search(r"Résumé IA du Match\s+(.+?)\s+Source:",text,re.I)
                 if marker:
