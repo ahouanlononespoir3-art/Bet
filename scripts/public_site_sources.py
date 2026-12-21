@@ -511,6 +511,47 @@ def _record(source: dict, category: str, value: dict, stamp: str) -> dict:
     row["id"] = hashlib.sha256(stable.encode()).hexdigest()[:24]
     return row
 
+def _table_market_records(source: dict, url: str, page: _Page, event: dict, stamp: str) -> list[dict]:
+    """Read explicitly labelled prediction/odds columns from public HTML tables."""
+    records = []
+    odds_sources = {"oddspedia", "oddscore"}
+    prediction_sources = {"sportsiqo", "timeform", "golsinyali", "eaglepredict", "stats360", "followyourplayer"}
+    for table in page.tables[:8]:
+        if len(table) < 2:
+            continue
+        headers = [str(value).strip().lower() for value in table[0]]
+        odds_index = next((i for i, value in enumerate(headers)
+                           if re.search(r"\b(odds?|cotes?|price|decimal)\b", value)), None)
+        pick_index = next((i for i, value in enumerate(headers)
+                           if re.search(r"\b(prediction|pronostic|tip|pick|selection|sélection)\b", value)), None)
+        market_index = next((i for i, value in enumerate(headers)
+                             if re.search(r"\b(market|bet type|type|market name)\b", value)), None)
+        for row in table[1:25]:
+            if odds_index is not None and source["id"] in odds_sources and odds_index < len(row):
+                raw = row[odds_index].strip().replace(",", ".")
+                match = re.search(r"(?<![\d.])([1-9]\d{0,2}(?:\.\d{1,3})?)(?!\d)", raw)
+                if match:
+                    price = float(match.group(1))
+                    label = row[market_index] if market_index is not None and market_index < len(row) else ""
+                    if 1.001 <= price <= 1000 and label:
+                        records.append(_record(source, "odds", {
+                            "eventId":event["id"], "market":label[:100], "odds":price,
+                            "label":label[:160], "startsAt":event.get("startsAt"), "url":url
+                        }, stamp))
+            if pick_index is not None and source["id"] in prediction_sources and pick_index < len(row):
+                pick = row[pick_index].strip()
+                if not pick or len(pick) > 180 or re.search(r"\b(bonus|register|inscription|advert|publicité)\b", pick, re.I):
+                    continue
+                market_label = row[market_index].strip() if market_index is not None and market_index < len(row) else pick
+                normalized = _market_pick(market_label, event, False)
+                market, selection = normalized if normalized else ("external_text", pick)
+                records.append(_record(source, "prediction", {
+                    "eventId":event["id"], "market":market, "selection":selection,
+                    "label":pick, "startsAt":event.get("startsAt"), "url":url
+                }, stamp))
+    return records
+
+
 def _extract_page(source: dict, url: str, page: _Page, events: list[dict], stamp: str) -> list[dict]:
     docs = _json_documents(page)
     text = " ".join(page.text)
@@ -525,6 +566,13 @@ def _extract_page(source: dict, url: str, page: _Page, events: list[dict], stamp
                     "eventId":event["id"], "metric":"score", "value":f"{event_row['homeScore']}-{event_row['awayScore']}",
                     "startsAt":event["startsAt"], "url":url
                 }, stamp))
+    # Match a detail page from its own public slug when JSON-LD is absent.
+    # This is deliberately restricted to URLs clearly identifying a match page.
+    path = urllib.parse.urlparse(url).path.lower()
+    if not matched and ("/match/" in path or "/matches/" in path or "/game/" in path):
+        event, reversed_teams = _match_from_slug(url, text, events, source["sport"], stamp)
+        if event:
+            matched.append((event, reversed_teams, {}))
     pick = _explicit_pick(text)
     if pick and len({row[0]["id"] for row in matched}) == 1:
         event = matched[0][0]
@@ -532,6 +580,8 @@ def _extract_page(source: dict, url: str, page: _Page, events: list[dict], stamp
             "eventId":event["id"], "market":"external_text", "selection":pick, "label":pick,
             "startsAt":event["startsAt"], "url":url
         }, stamp))
+    if len({row[0]["id"] for row in matched}) == 1:
+        records.extend(_table_market_records(source, url, page, matched[0][0], stamp))
     # Accept only structured offers explicitly labelled as betting markets.
     for doc in docs:
         for node in _walk(doc):

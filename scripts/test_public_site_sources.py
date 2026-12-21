@@ -188,5 +188,40 @@ class PublicSiteSourceTests(unittest.TestCase):
         self.assertEqual(_extract_page(source, source["url"], page, events, "2026-12-21T00:00:00Z"), [])
 
 
+    def test_extracts_explicit_odds_from_public_market_table(self):
+        source = next(row for row in SOURCES if row["id"] == "oddspedia")
+        page = _Page()
+        page.feed("<table><tr><th>Market</th><th>Odds</th></tr>"
+                  "<tr><td>Over 2.5 Goals</td><td>1.87</td></tr></table>")
+        events = [{
+            "id":"fixture-odds","sport":"football","home":"Chelsea","away":"Arsenal",
+            "startsAt":"2026-12-22T19:00:00Z","status":"scheduled"
+        }]
+        # A single unambiguous event page is required before table values are attached.
+        page.feed('<script type="application/ld+json">{"@type":"SportsEvent","startDate":"2026-12-22T19:00:00Z","homeTeam":{"name":"Chelsea"},"awayTeam":{"name":"Arsenal"}}</script>')
+        rows = _extract_page(source, source["url"], page, events, "2026-12-21T10:00:00Z")
+        odds = [row for row in rows if row["category"] == "odds"]
+        self.assertEqual(len(odds), 1)
+        self.assertEqual(odds[0]["odds"], 1.87)
+        self.assertEqual(odds[0]["eventId"], "fixture-odds")
+
+    def test_extracts_explicit_prediction_from_labeled_public_table(self):
+        source = next(row for row in SOURCES if row["id"] == "sportsiqo")
+        page = _Page()
+        page.feed("<table><tr><th>Market</th><th>Prediction</th></tr>"
+                  "<tr><td>Over 2.5 Goals</td><td>Over 2.5</td></tr></table>")
+        page.feed('<script type="application/ld+json">{"@type":"SportsEvent","startDate":"2026-12-22T19:00:00Z","homeTeam":{"name":"Chelsea"},"awayTeam":{"name":"Arsenal"}}</script>')
+        events = [{
+            "id":"fixture-pick","sport":"football","home":"Chelsea","away":"Arsenal",
+            "startsAt":"2026-12-22T19:00:00Z","status":"scheduled"
+        }]
+        rows = _extract_page(source, source["url"], page, events, "2026-12-21T10:00:00Z")
+        picks = [row for row in rows if row["category"] == "prediction"]
+        self.assertEqual(len(picks), 1)
+        self.assertEqual(picks[0]["market"], "total")
+        self.assertEqual(picks[0]["selection"], "over 2.5")
+        self.assertEqual(picks[0]["eventId"], "fixture-pick")
+
+
 if __name__ == "__main__":
     unittest.main()
