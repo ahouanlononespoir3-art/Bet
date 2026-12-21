@@ -22,7 +22,8 @@ const SPORT_MODEL_CONFIG: Record<MoneyEvent["sport"], {homeAdvantage:number; for
   rugby: {homeAdvantage:35, formWeight:.60, eloWeight:.40, confidenceCap:70},
   volleyball: {homeAdvantage:25, formWeight:.45, eloWeight:.55, confidenceCap:65},
   "table-tennis": {homeAdvantage:0, formWeight:.25, eloWeight:.75, confidenceCap:60},
-  handball: {homeAdvantage:35, formWeight:.60, eloWeight:.40, confidenceCap:70}
+  handball: {homeAdvantage:35, formWeight:.60, eloWeight:.40, confidenceCap:70},
+  mma: {homeAdvantage:0, formWeight:.25, eloWeight:.75, confidenceCap:55}
 };
 export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] = [], now = new Date(), weights: Record<string,number> = {}): Prediction {
   // Date-only fixtures are treated as starting at midnight to avoid hindsight.

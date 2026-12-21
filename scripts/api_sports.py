@@ -103,6 +103,30 @@ def select_leagues(rows: Any, sport: str) -> list[dict[str, Any]]:
         leagues = [row for row in leagues if is_nfl_league(row["name"])]
         leagues.sort(key=lambda row: (row["name"].casefold() != "nfl", row["name"]))
         return leagues[:1]
+    if sport == "handball":
+        priorities = ("ehf champions league", "bundesliga", "liga asobal", "lidl star league", "starligue", "premier league")
+        selected = []
+        for pattern in priorities:
+            selected.extend(row for row in leagues if pattern in row["name"].casefold() and row not in selected)
+        return (selected or sorted(leagues, key=lambda row: row["name"]))[:5]
+    if sport == "volleyball":
+        priorities = ("champions league", "superlega", "plusliga", "efeler ligi", "sultanlar ligi", "serie a1")
+        selected = []
+        for pattern in priorities:
+            selected.extend(row for row in leagues if pattern in row["name"].casefold() and row not in selected)
+        return (selected or sorted(leagues, key=lambda row: row["name"]))[:5]
+    if sport == "handball":
+        priorities = ("ehf champions league", "bundesliga", "liga asobal", "lidl star league", "starligue", "premier league")
+        selected = []
+        for pattern in priorities:
+            selected.extend(row for row in leagues if pattern in row["name"].casefold() and row not in selected)
+        return (selected or sorted(leagues, key=lambda row: row["name"]))[:5]
+    if sport == "volleyball":
+        priorities = ("champions league", "superlega", "plusliga", "efeler ligi", "sultanlar ligi", "serie a1")
+        selected = []
+        for pattern in priorities:
+            selected.extend(row for row in leagues if pattern in row["name"].casefold() and row not in selected)
+        return (selected or sorted(leagues, key=lambda row: row["name"]))[:5]
     if sport == "australian-football":
         leagues = [row for row in leagues if re.search(r"\bAFL\b|Australian Football League", row["name"], re.IGNORECASE)]
         leagues.sort(key=lambda row: (row["name"].casefold() != "afl", row["name"]))
@@ -219,3 +243,81 @@ def normalize_nba_game(game: Any) -> dict[str, Any] | None:
     if not isinstance(game, dict):
         return None
     return normalize_game(game, "basketball")
+
+
+def normalize_mma_fight(fight: Any) -> dict[str, Any] | None:
+    """Normalize API-MMA fights without inventing a numeric score."""
+    if not isinstance(fight, dict):
+        return None
+    fighters = fight.get("fighters") or {}
+    if isinstance(fighters, list):
+        first = fighters[0] if len(fighters) > 0 else {}
+        second = fighters[1] if len(fighters) > 1 else {}
+    else:
+        first = fighters.get("first") or fighters.get("home") or fighters.get("fighter1") or {}
+        second = fighters.get("second") or fighters.get("away") or fighters.get("fighter2") or {}
+    if not isinstance(first, dict) or not isinstance(second, dict):
+        return None
+    home = first.get("name") or first.get("fullname")
+    away = second.get("name") or second.get("fullname")
+    if not isinstance(home, str) or not isinstance(away, str):
+        return None
+    raw_date = fight.get("date") or fight.get("datetime")
+    raw_time = fight.get("time")
+    if isinstance(raw_date, str) and len(raw_date) == 10 and isinstance(raw_time, str) and raw_time:
+        raw_date = f"{raw_date}T{raw_time}:00Z"
+    start = _start_time({"date": raw_date, "timestamp": fight.get("timestamp")})
+    if start is None:
+        return None
+    starts_at, time_known = start
+    status_obj = fight.get("status") or {}
+    short = str(status_obj.get("short") if isinstance(status_obj, dict) else status_obj).upper()
+    long = str(status_obj.get("long") if isinstance(status_obj, dict) else "").casefold()
+    if short in POSTPONED or "postpon" in long or "cancel" in long:
+        status = "postponed"
+    elif short in FINISHED or short in {"FT", "COMPLETED"} or "finish" in long or "complet" in long:
+        status = "finished"
+    else:
+        status = "scheduled"
+    category = fight.get("category") or {}
+    category_name = category.get("name") if isinstance(category, dict) else category
+    return {
+        "competition": "mma-" + re.sub(r"[^a-z0-9]+", "-", str(category_name or "events").casefold()).strip("-"),
+        "competitionName": str(category_name or "MMA"),
+        "home": home.strip(), "away": away.strip(),
+        "startsAt": starts_at, "timeKnown": time_known,
+        "status": status, "score": None,
+    }
+
+
+def normalize_formula1_race(race: Any) -> dict[str, Any] | None:
+    """Normalize a Grand Prix session as race metadata, not as a fake two-team match."""
+    if not isinstance(race, dict):
+        return None
+    competition = race.get("competition") or {}
+    circuit = race.get("circuit") or {}
+    name = competition.get("name") if isinstance(competition, dict) else None
+    location = competition.get("location") if isinstance(competition, dict) else {}
+    country = location.get("country") if isinstance(location, dict) else None
+    circuit_name = circuit.get("name") if isinstance(circuit, dict) else None
+    date = race.get("date")
+    if not isinstance(name, str) or not isinstance(date, str):
+        return None
+    try:
+        parsed = dt.datetime.fromisoformat(date.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            return None
+        starts_at = parsed.astimezone(UTC).isoformat().replace("+00:00", "Z")
+    except ValueError:
+        return None
+    status = str(race.get("status") or "Scheduled").casefold()
+    return {
+        "id": str(race.get("id") or ""),
+        "name": name,
+        "country": country if isinstance(country, str) else None,
+        "circuit": circuit_name if isinstance(circuit_name, str) else None,
+        "startsAt": starts_at,
+        "status": "finished" if status == "completed" else "postponed" if status in {"cancelled", "postponed"} else "scheduled",
+        "season": race.get("season"),
+        "type": race.get("type") or "Race",
+    }

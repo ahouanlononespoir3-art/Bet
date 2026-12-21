@@ -1,4 +1,4 @@
-export type Sport = "football" | "basketball" | "tennis" | "baseball" | "hockey" | "american-football" | "australian-football" | "rugby" | "volleyball" | "table-tennis" | "handball";
+export type Sport = "football" | "basketball" | "tennis" | "baseball" | "hockey" | "american-football" | "australian-football" | "rugby" | "volleyball" | "table-tennis" | "handball" | "mma";
 export type EventStatus = "scheduled" | "finished" | "postponed";
 export type MoneyEvent = {
   id: string; sport: Sport; competition: string; competitionName: string;
@@ -23,9 +23,10 @@ export type BookmakerOdd = {
 export type BookmakerFeedMetadata = {
   provider: string; capturedAt: string; feedConfigured: boolean; eventCount: number; oddsCount: number;
 };
+export type Formula1Race = {id:string;name:string;country:string|null;circuit:string|null;startsAt:string;status:"scheduled"|"finished"|"postponed";season:number|string|null;type:string};
 export type Snapshot = {
   updatedAt: string; events: MoneyEvent[]; forecasts: Prediction[]; providers: Provider[];
-  externalTips?: ExternalTip[]; bookmakerOdds?: BookmakerOdd[]; bookmakerFeed?: BookmakerFeedMetadata;
+  externalTips?: ExternalTip[]; bookmakerOdds?: BookmakerOdd[]; bookmakerFeed?: BookmakerFeedMetadata; formula1Races?: Formula1Race[];
 };
 export const sports: Record<Sport, {name: string; icon: string; draw: boolean}> = {
   football: {name:"Football",icon:"⚽",draw:true},
@@ -38,7 +39,8 @@ export const sports: Record<Sport, {name: string; icon: string; draw: boolean}> 
   rugby: {name:"Rugby",icon:"🏉",draw:true},
   volleyball: {name:"Volleyball",icon:"🏐",draw:false},
   "table-tennis": {name:"Tennis de table",icon:"🏓",draw:false},
-  handball: {name:"Handball",icon:"🤾",draw:true}
+  handball: {name:"Handball",icon:"🤾",draw:true},
+  mma: {name:"MMA",icon:"🥊",draw:false}
 };
 export function formatDate(e: MoneyEvent) {
   return new Intl.DateTimeFormat("fr-FR", e.timeKnown

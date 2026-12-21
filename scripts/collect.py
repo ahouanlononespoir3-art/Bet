@@ -3,7 +3,7 @@ import concurrent.futures, datetime as dt, hashlib, json, os, re, time, unicoded
 from html.parser import HTMLParser
 from zoneinfo import ZoneInfo
 import urllib.error, urllib.parse, urllib.request, urllib.robotparser
-from api_sports import api_quota_remaining, is_nfl_league, is_season_access_error, normalize_game, normalize_nba_game, select_leagues
+from api_sports import api_quota_remaining, is_nfl_league, is_season_access_error, normalize_game, normalize_nba_game, normalize_mma_fight, normalize_formula1_race, select_leagues
 from external_tips import load_external_tips
 from one_xbet_authorized_feed import fetch_authorized_events
 UTC=dt.timezone.utc
@@ -11,6 +11,7 @@ NOW=dt.datetime.now(UTC)
 STAMP=NOW.isoformat().replace("+00:00","Z")
 providers=[]
 events={}
+formula1_races=[]
 ALIASES={"bayern munchen":"bayern munchen","bayern munich":"bayern munchen","borussia dortmund":"dortmund",
          "bayer 04 leverkusen":"bayer leverkusen","paris saint germain":"paris saint germain",
          "paris sg":"paris saint germain","psg":"paris saint germain","internazionale":"inter milan",
@@ -376,6 +377,7 @@ else: report("api-football","API-Football","https://www.api-football.com/",0,"di
 if api_key:
     basketball_start=NOW.year if NOW.month>=9 else NOW.year-1
     basketball_seasons=[f"{basketball_start-offset}-{basketball_start-offset+1}" for offset in range(3)]
+    volleyball_seasons=[f"{NOW.year-offset}-{NOW.year-offset+1}" for offset in range(3)]
     annual_seasons=[NOW.year-offset for offset in range(3)]
     nba_season=NOW.year if NOW.month>=9 else NOW.year-1
     nba_seasons=[nba_season-offset for offset in range(3)]
@@ -387,6 +389,8 @@ if api_key:
         ("api-sports-afl","API-AFL","https://api-sports.io/sports/afl","australian-football","https://v1.afl.api-sports.io",{},annual_seasons,False,True),
         ("api-sports-rugby","API-Rugby","https://api-sports.io/sports/rugby","rugby","https://v1.rugby.api-sports.io",{},annual_seasons,False,True),
         ("api-sports-nfl","API-NFL","https://api-sports.io/sports/nfl","american-football","https://v1.american-football.api-sports.io",{},annual_seasons,True,True),
+        ("api-sports-handball","API-Handball","https://api-sports.io/sports/handball","handball","https://v1.handball.api-sports.io",{},annual_seasons,False,True),
+        ("api-sports-volleyball","API-Volleyball","https://api-sports.io/sports/volleyball","volleyball","https://v1.volleyball.api-sports.io",{},volleyball_seasons,False,True),
     ]
     for source_id,source_name,source_url,sport,base_url,params,seasons,nfl_only,lookup_league in api_sports_sources:
         count=0; state="ok"; detail=""; payload=None; used_season=None
@@ -431,7 +435,7 @@ if api_key:
             for row in payload.get("response",[]):
                 league=(row.get("league") or {}) if isinstance(row,dict) else {}
                 if nfl_only and not is_nfl_league(str(league.get("name") or "")): continue
-                event=normalize_nba_game(row) if source_id=="api-sports-nba" else normalize_game(row,sport)
+                event=normalize_nba_game(row) if source_id=="api-sports-nba" else normalize_mma_fight(row) if source_id=="api-sports-mma" else normalize_game(row,sport)
                 if not event: continue
                 add(sport,event["competition"],event["competitionName"],event["home"],event["away"],event["startsAt"],
                     event["timeKnown"],event["status"],event["score"],source_id)
@@ -443,6 +447,46 @@ if api_key:
             detail="Quota quotidien atteint, nouvel essai au prochain cycle." if state=="limited" else safe_request_error(exc)
         report(source_id,source_name,source_url,count,state,detail)
         time.sleep(.25)
+
+    # Formula 1 has multi-driver race sessions, not two opposing teams.
+    f1_count=0; f1_state="ok"; f1_detail=""
+    try:
+        f1_base="https://v1.formula-1.api-sports.io"
+        f1_payload=fetch_api_sports(f1_base+"/races?"+urllib.parse.urlencode({"type":"Race","season":NOW.year}),api_key)
+        if f1_payload.get("errors"):
+            f1_state="error"; f1_detail=api_error_label(f1_payload)
+        else:
+            for row in f1_payload.get("response",[]):
+                race=normalize_formula1_race(row)
+                if race:
+                    formula1_races.append(race); f1_count+=1
+            f1_detail=f"{f1_count} Grands Prix de la saison {NOW.year} reçus; calendrier séparé des matchs."
+            if not f1_count: f1_state="error"; f1_detail="Aucun Grand Prix exploitable dans la réponse."
+    except Exception as exc:
+        f1_state="limited" if isinstance(exc,urllib.error.HTTPError) and exc.code==429 else "error"
+        f1_detail="Quota quotidien atteint." if f1_state=="limited" else safe_request_error(exc)
+    report("api-sports-formula1","API-Formula-1","https://api-sports.io/sports/formula-1",f1_count,f1_state,f1_detail)
+
+    mma_count=0; mma_state="ok"; mma_detail=""
+    try:
+        mma_base="https://v1.mma.api-sports.io"
+        mma_payload=fetch_api_sports(mma_base+"/fights?"+urllib.parse.urlencode({"season":NOW.year}),api_key)
+        if mma_payload.get("errors"):
+            mma_state="error"; mma_detail=api_error_label(mma_payload)
+        else:
+            for row in mma_payload.get("response",[]):
+                event=normalize_mma_fight(row)
+                if not event: continue
+                add("mma",event["competition"],event["competitionName"],event["home"],event["away"],event["startsAt"],
+                    event["timeKnown"],event["status"],None,"api-sports-mma")
+                mma_count+=1
+            mma_detail=f"{mma_count} combats de la saison {NOW.year} reçus."
+            if not mma_count: mma_state="error"; mma_detail="Aucun combat exploitable dans la réponse."
+    except Exception as exc:
+        mma_state="limited" if isinstance(exc,urllib.error.HTTPError) and exc.code==429 else "error"
+        mma_detail="Quota quotidien atteint." if mma_state=="limited" else safe_request_error(exc)
+    report("api-sports-mma","API-MMA","https://api-sports.io/sports/mma",mma_count,mma_state,mma_detail)
+
 else:
     for source_id,source_name,source_url in [
         ("api-sports-nba","API-NBA","https://api-sports.io/sports/nba"),
@@ -451,7 +495,11 @@ else:
         ("api-sports-hockey","API-Hockey","https://api-sports.io/sports/hockey"),
         ("api-sports-afl","API-AFL","https://api-sports.io/sports/afl"),
         ("api-sports-rugby","API-Rugby","https://api-sports.io/sports/rugby"),
-        ("api-sports-nfl","API-NFL","https://api-sports.io/sports/nfl")]:
+        ("api-sports-nfl","API-NFL","https://api-sports.io/sports/nfl"),
+        ("api-sports-handball","API-Handball","https://api-sports.io/sports/handball"),
+        ("api-sports-volleyball","API-Volleyball","https://api-sports.io/sports/volleyball"),
+        ("api-sports-mma","API-MMA","https://api-sports.io/sports/mma"),
+        ("api-sports-formula1","API-Formula-1","https://api-sports.io/sports/formula-1")]:
         report(source_id,source_name,source_url,0,"disabled","Clé API-Sports facultative non configurée.")
 
 # Persist the per-day cache so scheduled GitHub Actions runs share one quota ledger.
@@ -593,4 +641,4 @@ except Exception as exc:
         "detail": f"Collecte suspendue ({type(exc).__name__})."
     })
 providers.extend(external_providers)
-print(json.dumps({"updatedAt":STAMP,"events":list(events.values()),"forecasts":[],"externalTips":external_tips,"providers":providers,"bookmakerOdds":bookmaker_odds},ensure_ascii=False))
+print(json.dumps({"updatedAt":STAMP,"events":list(events.values()),"forecasts":[],"externalTips":external_tips,"providers":providers,"bookmakerOdds":bookmaker_odds,"formula1Races":formula1_races},ensure_ascii=False))

@@ -61,7 +61,7 @@ const rugbyp=analyze(rugby,[],[],now);
 assert.equal(rugbyp.picks.length,1,"Rugby exposes only the winner market without a verified match line.");
 assert.equal(rugbyp.picks[0].market,"result");
 assert(rugbyp.picks.every(x=>x.probability>=0&&x.probability<=1));
-const guardedSports=["basketball","baseball","hockey","american-football","australian-football","rugby","volleyball","table-tennis","handball"] as const;
+const guardedSports=["basketball","baseball","hockey","american-football","australian-football","rugby","volleyball","table-tennis","handball","mma"] as const;
 for(const sport of guardedSports) {
   const fixture={...event,id:`guard-${sport}`,sport,competition:`league-${sport}`,competitionName:sport,home:"Home",away:"Away"};
   const forecast=analyze(fixture,[],[],now);
@@ -73,6 +73,10 @@ const drawEvent={...rugby,home:"Club",away:"Visiteur"};
 const drawHistory=Array.from({length:24},(_,i)=>({...drawEvent,id:`rugby-draw-${i}`,home:i%2?"Visiteur":"Club",away:i%2?"Club":"Visiteur",startsAt:`2023-${String(Math.floor(i/20)+1).padStart(2,"0")}-${String(i%20+1).padStart(2,"0")}T15:00:00Z`,status:"finished" as const,score:[20,20] as [number,number]}));
 const drawForecast=analyze(drawEvent,[...drawHistory,drawEvent],[],now);
 assert.equal(drawForecast.picks[0].selection,"draw","Rugby history with frequent draws should retain a draw prediction.");
+const mma={...event,id:"mma",sport:"mma" as const,competition:"mma-lightweight",competitionName:"Lightweight",home:"Fighter A",away:"Fighter B"};
+const mmaForecast=analyze(mma,[],[],now);
+assert.equal(mmaForecast.picks.length,1,"MMA exposes only the winner market.");
+assert(mmaForecast.confidence<=35,"No-history MMA confidence must remain low.");
 const items=[event,{...event,id:"second",home:"C",away:"D"},{...event,id:"third",home:"E",away:"F"}].map((e,i)=>({
   event:e,prediction:{...prediction,eventId:e.id,picks:[{...prediction.picks[0],probability:.8-i*.1}]} as Prediction
 }));

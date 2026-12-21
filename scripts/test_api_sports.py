@@ -1,6 +1,6 @@
 import unittest
 
-from scripts.api_sports import api_quota_remaining, is_nfl_league, is_season_access_error, normalize_game, normalize_nba_game, select_leagues
+from scripts.api_sports import api_quota_remaining, is_nfl_league, is_season_access_error, normalize_game, normalize_nba_game, normalize_mma_fight, normalize_formula1_race, select_leagues
 
 
 class ApiSportsNormalizationTests(unittest.TestCase):
@@ -143,6 +143,41 @@ class ApiSportsNormalizationTests(unittest.TestCase):
         self.assertEqual(api_quota_remaining(cache, "v1.volleyball.api-sports.io", 90), 85)
         self.assertEqual(api_quota_remaining(cache, "v1.handball.api-sports.io", 90), 90)
 
+
+
+    def test_mma_completed_status_and_fighter_array(self):
+        event = normalize_mma_fight({
+            "date": "2026-12-20", "time": "20:00",
+            "status": {"short": "FT", "long": "Completed"},
+            "category": {"name": "Welterweight"},
+            "fighters": [{"name": "Fighter A"}, {"name": "Fighter B"}],
+        })
+        self.assertEqual(event["status"], "finished")
+        self.assertEqual(event["home"], "Fighter A")
+        self.assertIsNone(event["score"])
+
+    def test_formula1_race_metadata(self):
+        race = normalize_formula1_race({
+            "id": 2604, "date": "2026-11-01T20:00:00+00:00",
+            "status": "Completed", "season": 2026, "type": "Race",
+            "competition": {"name": "Mexico Grand Prix", "location": {"country": "Mexico"}},
+            "circuit": {"name": "Autodromo Hermanos Rodriguez"},
+        })
+        self.assertEqual(race["name"], "Mexico Grand Prix")
+        self.assertEqual(race["country"], "Mexico")
+        self.assertEqual(race["status"], "finished")
+
+    def test_handball_and_volleyball_normalization(self):
+        for sport in ("handball", "volleyball"):
+            event = normalize_game({
+                "date": "2026-12-22T18:00:00+00:00",
+                "status": {"short": "FT", "long": "Finished"},
+                "league": {"id": 4, "name": "National League"},
+                "teams": {"home": {"name": "Home"}, "away": {"name": "Away"}},
+                "scores": {"home": 3, "away": 1},
+            }, sport)
+            self.assertEqual(event["score"], [3, 1])
+            self.assertEqual(event["status"], "finished")
 
 if __name__ == "__main__":
     unittest.main()
