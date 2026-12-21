@@ -20,6 +20,9 @@ const tipMap=new Map<string,NonNullable<Snapshot["externalTips"]>[number]>();
 for(const tip of [...(previous.externalTips??[]),...(fresh.externalTips??[])])
   tipMap.set([tip.eventId,tip.source,tip.market,tip.selection].join("|"),tip);
 const externalTips=[...tipMap.values()];
+const publicSourceMap=new Map<string,NonNullable<Snapshot["publicSourceData"]>[number]>();
+for(const row of [...(previous.publicSourceData??[]),...(fresh.publicSourceData??[])])
+  publicSourceMap.set(row.id,row);
 const now=new Date(), all=[...merged.values()];
 for(const event of all) {
   const date=Date.parse(event.startsAt);
@@ -32,9 +35,14 @@ for(const event of all) {
 const keep=new Set(saved.keys());
 const events=all.filter(e=>keep.has(e.id) || Date.parse(e.startsAt)>now.getTime()-3*366*86400000);
 const retainedTips=externalTips.filter(t=>events.some(e=>e.id===t.eventId));
+const retainedEventIds=new Set(events.map(e=>e.id));
+const publicSourceData=[...publicSourceMap.values()]
+  .filter(row=>!row.eventId || retainedEventIds.has(row.eventId))
+  .sort((a,b)=>Date.parse(b.capturedAt)-Date.parse(a.capturedAt))
+  .slice(0,20000);
 const oddsMap=new Map<string,NonNullable<Snapshot["bookmakerOdds"]>[number]>();
 for(const odd of [...(previous.bookmakerOdds??[]),...(fresh.bookmakerOdds??[])]) oddsMap.set(odd.id,odd);
 const oddsCutoff=now.getTime()-365*86400000;
 const bookmakerOdds=[...oddsMap.values()].filter(odd=>Date.parse(odd.updatedAt)>=oddsCutoff).slice(-250000);
-writeFileSync(file,JSON.stringify({...fresh,events,forecasts:[...saved.values()],externalTips:retainedTips,bookmakerOdds})+"\n");
+writeFileSync(file,JSON.stringify({...fresh,events,forecasts:[...saved.values()],externalTips:retainedTips,publicSourceData,bookmakerOdds})+"\n");
 console.log("Collecte terminée :",events.length,"événements,",saved.size,"prévisions,",retainedTips.length,"pronostics externes,",bookmakerOdds.length,"cotes bookmaker historisées.");

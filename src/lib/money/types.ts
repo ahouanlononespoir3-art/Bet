@@ -23,10 +23,17 @@ export type BookmakerOdd = {
 export type BookmakerFeedMetadata = {
   provider: string; capturedAt: string; feedConfigured: boolean; eventCount: number; oddsCount: number;
 };
+export type PublicSourceRecord = {
+  id: string; sourceId: string; source: string;
+  category: "result" | "prediction" | "odds" | "stat" | "player";
+  eventId: string | null; entity: string | null; metric: string | null; value: string | null;
+  market: string | null; selection: string | null; probability: number | null; odds: number | null;
+  label: string | null; startsAt: string | null; url: string; capturedAt: string;
+};
 export type Formula1Race = {id:string;name:string;country:string|null;circuit:string|null;startsAt:string;status:"scheduled"|"finished"|"postponed";season:number|string|null;type:string};
 export type Snapshot = {
   updatedAt: string; events: MoneyEvent[]; forecasts: Prediction[]; providers: Provider[];
-  externalTips?: ExternalTip[]; bookmakerOdds?: BookmakerOdd[]; bookmakerFeed?: BookmakerFeedMetadata; formula1Races?: Formula1Race[];
+  externalTips?: ExternalTip[]; publicSourceData?: PublicSourceRecord[]; bookmakerOdds?: BookmakerOdd[]; bookmakerFeed?: BookmakerFeedMetadata; formula1Races?: Formula1Race[];
 };
 export const sports: Record<Sport, {name: string; icon: string; draw: boolean}> = {
   football: {name:"Football",icon:"⚽",draw:true},

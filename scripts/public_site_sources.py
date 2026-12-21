@@ -1,15 +1,19 @@
-"""Authorised public-site enrichment using only visible public HTML and JSON-LD.
+"""Source-specific public-page ingestion for the approved MONEY publishers.
 
-This first adapter pass discovers structured fixture metadata on approved sites.
-It does not guess statistics, odds, scores, or predictions when markup is absent.
-No login, private API, CAPTCHA bypass, proxy, or anti-bot evasion is used.
+The collector uses public HTTPS HTML pages allowed by robots.txt only.
+It does not call undocumented/private APIs, execute site JavaScript, bypass bot checks,
+or infer missing odds, predictions, statistics, scores, or kickoff times.
 """
 from __future__ import annotations
 
 import datetime as dt
+import difflib
+import hashlib
+import html
 import json
 import re
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -18,11 +22,11 @@ from html.parser import HTMLParser
 
 UTC = dt.timezone.utc
 MAX_PAGE_BYTES = 1_500_000
+MAX_DETAIL_PAGES = 2
 ROBOTS: dict[str, urllib.robotparser.RobotFileParser] = {}
 
-# BeSoccer is intentionally excluded: no permission has been obtained.
-# Understat's GitHub project is a software library, not a public data page;
-# it is not scraped here and its code licence does not grant data rights.
+# Only sites for which the user reports explicit permission are listed.
+# BeSoccer remains excluded. Understat's repository is code, not a data source.
 SOURCES = [
     {"id":"365scores","name":"365Scores","url":"https://www.365scores.com/fr/football/match-fixtures","category":"fixtures_results","sport":"multi"},
     {"id":"oddspedia","name":"Oddspedia","url":"https://oddspedia.com/fr","category":"odds","sport":"multi"},
@@ -42,132 +46,369 @@ SOURCES = [
     {"id":"followyourplayer","name":"FollowYourPlayer","url":"https://followyourplayer.com/","category":"predictions_stats_players","sport":"football"},
 ]
 
-class _JSONLD(HTMLParser):
+PATH_TERMS = {
+    "fixtures_results": ("fixture","match","schedule","result","score","calendar","calendrier","game"),
+    "odds": ("odds","odd","cote","bet","market","bookmaker"),
+    "predictions": ("prediction","pronostic","tip","pick","preview","analyse","analysis"),
+    "stats": ("stat","team","player","match","performance","squad","effectif"),
+    "players": ("player","profile","squad","transfer","transfert","joueur"),
+}
+
+class _Page(HTMLParser):
     def __init__(self):
-        super().__init__()
-        self.in_script = False
-        self.parts: list[str] = []
-        self.documents: list[str] = []
+        super().__init__(convert_charrefs=True)
+        self.in_json = False
+        self.json_parts: list[str] = []
+        self.json_docs: list[str] = []
+        self.in_anchor = False
+        self.anchor_href = ""
+        self.anchor_text: list[str] = []
+        self.links: list[tuple[str, str]] = []
+        self.text: list[str] = []
+        self.in_cell = False
+        self.cell: list[str] = []
+        self.row: list[str] = []
+        self.tables: list[list[list[str]]] = []
+        self.table: list[list[str]] | None = None
+
     def handle_starttag(self, tag, attrs):
-        if tag.lower() == "script" and dict(attrs).get("type","").lower() == "application/ld+json":
-            self.in_script = True
-            self.parts = []
+        attrs = dict(attrs)
+        tag = tag.lower()
+        if tag == "script" and "json" in (attrs.get("type") or "").lower():
+            self.in_json = True
+            self.json_parts = []
+        elif tag == "a":
+            self.in_anchor = True
+            self.anchor_href = attrs.get("href", "")
+            self.anchor_text = []
+        elif tag == "table":
+            self.table = []
+        elif tag in {"td", "th"} and self.table is not None:
+            self.in_cell = True
+            self.cell = []
+
     def handle_data(self, data):
-        if self.in_script:
-            self.parts.append(data)
+        value = " ".join(data.split())
+        if not value:
+            return
+        if self.in_json:
+            self.json_parts.append(data)
+            return
+        self.text.append(value)
+        if self.in_anchor:
+            self.anchor_text.append(value)
+        if self.in_cell:
+            self.cell.append(value)
+
     def handle_endtag(self, tag):
-        if tag.lower() == "script" and self.in_script:
-            self.documents.append("".join(self.parts))
-            self.in_script = False
+        tag = tag.lower()
+        if tag == "script" and self.in_json:
+            self.json_docs.append("".join(self.json_parts))
+            self.in_json = False
+        elif tag == "a" and self.in_anchor:
+            self.links.append((self.anchor_href, " ".join(self.anchor_text)))
+            self.in_anchor = False
+        elif tag in {"td", "th"} and self.in_cell:
+            self.row.append(" ".join(self.cell).strip())
+            self.in_cell = False
+        elif tag == "tr" and self.table is not None:
+            if self.row:
+                self.table.append(self.row)
+            self.row = []
+        elif tag == "table" and self.table is not None:
+            if self.table:
+                self.tables.append(self.table)
+            self.table = None
+
+def _norm(value: str) -> str:
+    value = unicodedata.normalize("NFKD", str(value)).encode("ascii", "ignore").decode().lower()
+    value = re.sub(r"\b(fc|afc|cf|sc|club|the)\b", " ", value)
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", value).split())
+
+def _walk(value):
+    if isinstance(value, dict):
+        yield value
+        for child in value.values():
+            yield from _walk(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from _walk(child)
+
+def _json_documents(page: _Page) -> list[object]:
+    docs = []
+    for raw in page.json_docs:
+        try:
+            docs.append(json.loads(raw))
+        except (ValueError, TypeError):
+            continue
+    return docs
 
 def _robots_allowed(url: str) -> bool:
-    host = urllib.parse.urlparse(url).hostname
-    if not host:
+    parsed = urllib.parse.urlparse(url)
+    host = parsed.hostname
+    if parsed.scheme != "https" or not host:
         return False
     parser = ROBOTS.get(host)
     if parser is None:
         parser = urllib.robotparser.RobotFileParser()
-        parser.set_url(f"https://{host}/robots.txt")
+        robots_url = f"https://{host}/robots.txt"
         try:
-            request = urllib.request.Request(parser.url, headers={"User-Agent":"MONEY-Sports/1.0"})
-            with urllib.request.urlopen(request, timeout=10) as response:
-                parser.parse(response.read(256_000).decode("utf-8","replace").splitlines())
+            request = urllib.request.Request(robots_url, headers={"User-Agent":"MONEY-Sports/1.0"})
+            with urllib.request.urlopen(request, timeout=8) as response:
+                parser.parse(response.read(256_000).decode("utf-8", "replace").splitlines())
         except (urllib.error.URLError, TimeoutError, OSError):
             return False
         ROBOTS[host] = parser
     return parser.can_fetch("MONEY-Sports/1.0", url)
 
-def _fetch_public_html(url: str) -> str:
+def _fetch(url: str, expected_host: str) -> str:
     parsed = urllib.parse.urlparse(url)
-    if parsed.scheme != "https" or not parsed.hostname or not _robots_allowed(url):
-        raise PermissionError("Page HTTPS non autorisée par robots.txt ou robots.txt inaccessible.")
+    if parsed.scheme != "https" or parsed.hostname != expected_host:
+        raise ValueError("URL hors du domaine public autorisé.")
+    if not _robots_allowed(url):
+        raise PermissionError("robots.txt interdit ou inaccessible; collecte suspendue.")
     request = urllib.request.Request(url, headers={
         "User-Agent":"MONEY-Sports/1.0 (authorised public-page collection)",
         "Accept":"text/html,application/xhtml+xml",
     })
-    with urllib.request.urlopen(request, timeout=15) as response:
+    with urllib.request.urlopen(request, timeout=8) as response:
         raw = response.read(MAX_PAGE_BYTES + 1)
     if len(raw) > MAX_PAGE_BYTES:
         raise ValueError("Page dépassant la limite de taille.")
-    return raw.decode("utf-8","replace")
+    return raw.decode("utf-8", "replace")
 
-def _walk_json(value):
-    if isinstance(value, dict):
-        yield value
-        for child in value.values():
-            yield from _walk_json(child)
-    elif isinstance(value, list):
-        for child in value:
-            yield from _walk_json(child)
-
-def _jsonld_events(page_html: str) -> list[dict]:
-    parser = _JSONLD()
-    parser.feed(page_html)
-    rows = []
-    for raw in parser.documents:
-        try:
-            payload = json.loads(raw)
-        except (ValueError, TypeError):
+def _links_to_crawl(page: _Page, base_url: str, category: str) -> list[str]:
+    host = urllib.parse.urlparse(base_url).hostname
+    terms = PATH_TERMS["odds"] if "odds" in category else (
+        PATH_TERMS["predictions"] if "prediction" in category else (
+            PATH_TERMS["players"] if "player" in category or "transfer" in category else (
+                PATH_TERMS["stats"] if "stat" in category else PATH_TERMS["fixtures_results"]
+            )
+        )
+    )
+    selected = []
+    for href, label in page.links:
+        url = urllib.parse.urljoin(base_url, html.unescape(href))
+        parsed = urllib.parse.urlparse(url)
+        if parsed.scheme != "https" or parsed.hostname != host:
             continue
-        for node in _walk_json(payload):
+        path = (parsed.path + " " + label).lower()
+        if any(term in path for term in terms) and url.split("#", 1)[0] != base_url:
+            selected.append(url.split("#", 1)[0])
+    return list(dict.fromkeys(selected))[:MAX_DETAIL_PAGES]
+
+def _date(value) -> dt.datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = dt.datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
+    except ValueError:
+        return None
+
+def _team_name(value):
+    if isinstance(value, dict):
+        return value.get("name") or value.get("alternateName")
+    return value if isinstance(value, str) else None
+
+def _event_nodes(docs: list[object]) -> list[dict]:
+    rows = []
+    for doc in docs:
+        for node in _walk(doc):
             types = node.get("@type", [])
             types = [types] if isinstance(types, str) else types
-            if not any(str(t).lower() in {"sportsevent","event","match"} for t in types):
+            if not any(str(t).lower() in {"sportsevent", "event", "match"} for t in types):
                 continue
-            home = node.get("homeTeam") or node.get("competitor")
-            away = node.get("awayTeam")
-            if isinstance(home, dict): home = home.get("name")
-            if isinstance(away, dict): away = away.get("name")
+            home = _team_name(node.get("homeTeam") or node.get("competitor"))
+            away = _team_name(node.get("awayTeam"))
             start = node.get("startDate")
             if home and away and start:
-                rows.append({"home":str(home),"away":str(away),"startsAt":str(start)})
+                rows.append({"home":str(home), "away":str(away), "startsAt":str(start),
+                             "name":str(node.get("name") or ""), "description":str(node.get("description") or ""),
+                             "homeScore":node.get("homeTeamScore"), "awayScore":node.get("awayTeamScore"),
+                             "url":str(node.get("url") or "")})
     return rows
 
-def _norm(value: str) -> str:
-    import unicodedata
-    value = unicodedata.normalize("NFKD", value).encode("ascii","ignore").decode().lower()
-    return re.sub(r"[^a-z0-9]+"," ",value).strip()
+def _match_event(row: dict, events: list[dict], sport: str):
+    when = _date(row.get("startsAt"))
+    home, away = _norm(row.get("home", "")), _norm(row.get("away", ""))
+    if not when or not home or not away:
+        return None, False
+    candidates = []
+    for event in events:
+        if sport != "multi" and event.get("sport") != sport:
+            continue
+        start = _date(event.get("startsAt"))
+        if not start or abs((start - when).total_seconds()) > 12 * 3600:
+            continue
+        eh, ea = _norm(event.get("home", "")), _norm(event.get("away", ""))
+        direct = difflib.SequenceMatcher(None, home, eh).ratio() >= .88 and difflib.SequenceMatcher(None, away, ea).ratio() >= .88
+        reverse = difflib.SequenceMatcher(None, home, ea).ratio() >= .88 and difflib.SequenceMatcher(None, away, eh).ratio() >= .88
+        if direct or reverse:
+            candidates.append((event, reverse and not direct))
+    return candidates[0] if len(candidates) == 1 else (None, False)
 
-def collect_public_site_enrichment(events: list[dict], stamp: str) -> tuple[list[dict], list[dict]]:
-    """Cross-check known fixtures from JSON-LD and report truthful per-site health."""
-    matched_sources: dict[str, set[str]] = {}
+def _explicit_pick(text: str) -> str | None:
+    patterns = (
+        r"(?:notre pronostic|le pronostic|pronostic de la rédaction|prediction|our prediction|expert pick|tip)\s*[:：-]\s*([^.!?\n]{3,180})",
+        r"(?:pick|sélection)\s*[:：-]\s*([^.!?\n]{3,180})",
+    )
+    for pattern in patterns:
+        match = re.search(pattern, text, re.I)
+        if match:
+            value = re.sub(r"\s+", " ", match.group(1)).strip(" .:-")
+            if value and not re.search(r"\b(bonus|inscription|publicité|pariez maintenant)\b", value, re.I):
+                return value[:180]
+    return None
+
+def _record(source: dict, category: str, value: dict, stamp: str) -> dict:
+    row = {
+        "sourceId": source["id"], "source": source["name"], "category": category,
+        "eventId": value.get("eventId"), "entity": value.get("entity"),
+        "metric": value.get("metric"), "value": value.get("value"),
+        "market": value.get("market"), "selection": value.get("selection"),
+        "probability": value.get("probability"), "odds": value.get("odds"),
+        "label": value.get("label"), "startsAt": value.get("startsAt"),
+        "url": value.get("url") or source["url"], "capturedAt": stamp,
+    }
+    stable = "|".join(str(row.get(k) or "") for k in ("sourceId","category","eventId","entity","metric","value","market","selection","url"))
+    row["id"] = hashlib.sha256(stable.encode()).hexdigest()[:24]
+    return row
+
+def _extract_page(source: dict, url: str, page: _Page, events: list[dict], stamp: str) -> list[dict]:
+    docs = _json_documents(page)
+    text = " ".join(page.text)
+    records = []
+    matched = []
+    for event_row in _event_nodes(docs):
+        event, reversed_teams = _match_event(event_row, events, source["sport"])
+        if event:
+            matched.append((event, reversed_teams, event_row))
+            if event_row.get("homeScore") is not None and event_row.get("awayScore") is not None:
+                records.append(_record(source, "result", {
+                    "eventId":event["id"], "metric":"score", "value":f"{event_row['homeScore']}-{event_row['awayScore']}",
+                    "startsAt":event["startsAt"], "url":url
+                }, stamp))
+    pick = _explicit_pick(text)
+    if pick and len({row[0]["id"] for row in matched}) == 1:
+        event = matched[0][0]
+        records.append(_record(source, "prediction", {
+            "eventId":event["id"], "market":"external_text", "selection":pick, "label":pick,
+            "startsAt":event["startsAt"], "url":url
+        }, stamp))
+    # Accept only structured offers explicitly labelled as betting markets.
+    for doc in docs:
+        for node in _walk(doc):
+            types = node.get("@type", [])
+            types = [types] if isinstance(types, str) else types
+            if not any(str(t).lower() in {"offer", "aggregateoffer"} for t in types):
+                continue
+            label = str(node.get("name") or node.get("description") or "")
+            if not re.search(r"\b(1x2|moneyline|winner|over|under|btts|handicap|corners|cotes|odds)\b", label, re.I):
+                continue
+            try:
+                price = float(node.get("price"))
+            except (TypeError, ValueError):
+                continue
+            if not 1.001 <= price <= 1000 or len({row[0]["id"] for row in matched}) != 1:
+                continue
+            event = matched[0][0]
+            records.append(_record(source, "odds", {
+                "eventId":event["id"], "market":label[:100], "odds":price, "label":label[:160], "url":url
+            }, stamp))
+    if "stat" in source["category"] or source["id"] in {"fbref","whoscored","sofascore","fotmob"}:
+        for table in page.tables[:8]:
+            if len(table) < 2:
+                continue
+            headers = table[0]
+            for row in table[1:25]:
+                if len(row) < 2:
+                    continue
+                metric = row[0][:100]
+                if not re.search(r"\b(xg|expected goals|shots|possession|passes|tackles|corners|goals|assists|rating|saves|fouls|cards|rebounds|points|aces|serve)\b", metric, re.I):
+                    continue
+                values = dict(zip(headers[1:], row[1:]))
+                event_id = matched[0][0]["id"] if len({r[0]["id"] for r in matched}) == 1 else None
+                for entity, value in list(values.items())[:4]:
+                    if value:
+                        records.append(_record(source, "stat", {
+                            "eventId":event_id, "entity":entity[:100], "metric":metric,
+                            "value":value[:100], "url":url
+                        }, stamp))
+    for doc in docs:
+        for node in _walk(doc):
+            types = node.get("@type", [])
+            types = [types] if isinstance(types, str) else types
+            if not any(str(t).lower() in {"person","athlete"} for t in types):
+                continue
+            name = node.get("name")
+            if not name:
+                continue
+            details = " · ".join(str(node.get(k)) for k in ("jobTitle","nationality","birthDate") if node.get(k))
+            records.append(_record(source, "player", {
+                "entity":str(name)[:120], "metric":"profile", "value":details[:240], "url":str(node.get("url") or url)
+            }, stamp))
+    return records
+
+def collect_public_site_data(events: list[dict], stamp: str) -> tuple[list[dict], list[dict]]:
+    """Collect available public structured data and explicit editorial picks."""
+    records: dict[str, dict] = {}
     statuses = []
     for source in SOURCES:
+        host = urllib.parse.urlparse(source["url"]).hostname
+        pages = [source["url"]]
         count = 0
+        fetched = 0
         try:
-            page = _fetch_public_html(source["url"])
-            rows = _jsonld_events(page)
-            for row in rows:
+            first_html = _fetch(source["url"], host)
+            first = _Page()
+            first.feed(first_html)
+            fetched += 1
+            pages.extend(_links_to_crawl(first, source["url"], source["category"]))
+            for url in list(dict.fromkeys(pages))[:1 + MAX_DETAIL_PAGES]:
                 try:
-                    when = dt.datetime.fromisoformat(row["startsAt"].replace("Z","+00:00"))
-                    if when.tzinfo is None: when = when.replace(tzinfo=UTC)
-                    when = when.astimezone(UTC)
-                except ValueError:
+                    if url == source["url"]:
+                        page = first
+                    else:
+                        body = _fetch(url, host)
+                        page = _Page()
+                        page.feed(body)
+                        fetched += 1
+                    for row in _extract_page(source, url, page, events, stamp):
+                        records[row["id"]] = row
+                        count += 1
+                    if url != source["url"]:
+                        time.sleep(0.25)
+                except PermissionError:
                     continue
-                for event in events:
-                    if source["sport"] != "multi" and event.get("sport") != source["sport"]:
-                        continue
-                    if _norm(row["home"]) != _norm(event.get("home","")) or _norm(row["away"]) != _norm(event.get("away","")):
-                        continue
-                    try:
-                        event_time = dt.datetime.fromisoformat(event["startsAt"].replace("Z","+00:00"))
-                        if event_time.tzinfo is None: event_time = event_time.replace(tzinfo=UTC)
-                        if abs((event_time.astimezone(UTC)-when).total_seconds()) > 12*3600:
-                            continue
-                    except (ValueError, TypeError, KeyError):
-                        continue
-                    matched_sources.setdefault(str(event.get("id")), set()).add(source["name"])
-                    count += 1
+                except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+                    continue
+            state = "ok" if count else "limited"
+            detail = f"{fetched} page(s) publique(s) consultée(s); {count} donnée(s) structurée(s) exploitable(s)."
+            if not count:
+                detail += " Aucun champ non publié sous une forme reconnue n'a été inventé."
             statuses.append({"id":f"public-site-{source['id']}","name":source["name"],"url":source["url"],
-                "count":count,"state":"ok","checkedAt":stamp,
-                "detail":f"Page publique consultée; {count} rencontre(s) déjà connue(s) confirmée(s) via JSON-LD. Aucun champ absent n'est inventé."})
+                "count":count,"state":state,"checkedAt":stamp,"detail":detail})
         except PermissionError as exc:
             statuses.append({"id":f"public-site-{source['id']}","name":source["name"],"url":source["url"],
                 "count":0,"state":"disabled","checkedAt":stamp,"detail":str(exc)})
         except Exception as exc:
             statuses.append({"id":f"public-site-{source['id']}","name":source["name"],"url":source["url"],
-                "count":0,"state":"error","checkedAt":stamp,"detail":f"Page non exploitable ({type(exc).__name__})."})
-        time.sleep(1.0)
+                "count":0,"state":"error","checkedAt":stamp,"detail":f"Collecte suspendue ({type(exc).__name__})."})
+    return list(records.values()), statuses
+
+# Compatibility helpers retained for existing tests and callers.
+def _jsonld_events(page_html: str) -> list[dict]:
+    page = _Page()
+    page.feed(page_html)
+    return _event_nodes(_json_documents(page))
+
+def collect_public_site_enrichment(events: list[dict], stamp: str) -> tuple[list[dict], list[dict]]:
+    records, statuses = collect_public_site_data(events, stamp)
+    matched_sources: dict[str, set[str]] = {}
+    for row in records:
+        if row.get("eventId"):
+            matched_sources.setdefault(str(row["eventId"]), set()).add(row["source"])
     for event in events:
         names = matched_sources.get(str(event.get("id")), set())
         if names:

@@ -642,21 +642,21 @@ except Exception as exc:
     })
 providers.extend(external_providers)
 
-# Cross-check fixtures against authorised public pages. Only structured JSON-LD
-# that matches an existing canonical event is attached; no new fixture or pick
-# is fabricated from ambiguous page text.
+# Collect public-page data by category (results, explicit tips, odds, stats, players).
+# Each record keeps its source URL and is attached only to an unambiguous known fixture.
+public_source_data = []
 try:
-    from public_site_sources import collect_public_site_enrichment
-    public_events, public_site_providers = collect_public_site_enrichment(list(events.values()), STAMP)
-    for event in public_events:
-        if event.get("id") in events:
-            events[event["id"]]["sources"] = sorted(set(events[event["id"]].get("sources", [])) |
-                                                       set(event.get("sources", [])))
+    from public_site_sources import collect_public_site_data
+    public_source_data, public_site_providers = collect_public_site_data(list(events.values()), STAMP)
+    for row in public_source_data:
+        event_id = row.get("eventId")
+        if event_id and event_id in events:
+            events[event_id]["sources"] = sorted(set(events[event_id].get("sources", [])) | {row["source"]})
     providers.extend(public_site_providers)
 except Exception as exc:
     providers.append({
         "id": "public-site-collectors", "name": "Sources publiques autorisées",
         "url": "", "count": 0, "state": "error", "checkedAt": STAMP,
-        "detail": f"Enrichissement suspendu ({type(exc).__name__})."
+        "detail": f"Collecte suspendue ({type(exc).__name__})."
     })
-print(json.dumps({"updatedAt":STAMP,"events":list(events.values()),"forecasts":[],"externalTips":external_tips,"providers":providers,"bookmakerOdds":bookmaker_odds,"formula1Races":formula1_races},ensure_ascii=False))
+print(json.dumps({"updatedAt":STAMP,"events":list(events.values()),"forecasts":[],"externalTips":external_tips,"publicSourceData":public_source_data,"providers":providers,"bookmakerOdds":bookmaker_odds,"formula1Races":formula1_races},ensure_ascii=False))
