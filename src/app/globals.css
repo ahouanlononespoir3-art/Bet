@@ -491,3 +491,25 @@ html[data-density="compact"] .stack{gap:10px}
 
 @media(min-width:801px){.top-more-wrap{display:none}}
 @media(max-width:800px){.top-more-wrap{display:block}}
+
+
+/* 1xBet-inspired bookmaker odds board: grouped markets and selection tiles */
+.bookmaker-panel>h2{margin-bottom:6px}
+.bookmaker-markets{margin-top:14px}
+.bookmaker-markets-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:12px;background:#14233b;color:#f5f7fc}
+.bookmaker-markets-top>div{display:grid;gap:2px}
+.bookmaker-markets-top strong{font-size:15px;letter-spacing:.04em}
+.bookmaker-markets-top small,.bookmaker-markets-top>span{font-size:11px;color:#b8c6df}
+.bookmaker-market{margin-top:12px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)}
+.bookmaker-market-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 12px;background:var(--soft);border-bottom:1px solid var(--line)}
+.bookmaker-market-heading strong{font-size:13px}
+.bookmaker-market-heading span{font-size:10px;color:var(--muted)}
+.bookmaker-outcomes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:10px}
+.bookmaker-outcome{display:grid;gap:4px;min-width:0;padding:9px 7px;text-align:center;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.bookmaker-outcome small{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.bookmaker-outcome b{font-size:16px;line-height:1.2;color:var(--accent);font-variant-numeric:tabular-nums}
+.bookmaker-outcome span{font-size:9px;color:var(--muted)}
+.bookmaker-market-updated{padding:0 12px 9px;text-align:right;font-size:9px;color:var(--muted)}
+.bookmaker-disclaimer,.bookmaker-empty{margin-top:12px;font-size:11px;line-height:1.5;color:var(--muted)}
+.bookmaker-empty{padding:14px;border:1px dashed var(--line);border-radius:10px}
+@media(max-width:420px){.bookmaker-outcomes{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:8px}.bookmaker-outcome{padding:8px 5px}.bookmaker-outcome b{font-size:15px}}
