@@ -641,4 +641,22 @@ except Exception as exc:
         "detail": f"Collecte suspendue ({type(exc).__name__})."
     })
 providers.extend(external_providers)
+
+# Cross-check fixtures against authorised public pages. Only structured JSON-LD
+# that matches an existing canonical event is attached; no new fixture or pick
+# is fabricated from ambiguous page text.
+try:
+    from public_site_sources import collect_public_site_enrichment
+    public_events, public_site_providers = collect_public_site_enrichment(list(events.values()), STAMP)
+    for event in public_events:
+        if event.get("id") in events:
+            events[event["id"]]["sources"] = sorted(set(events[event["id"]].get("sources", [])) |
+                                                       set(event.get("sources", [])))
+    providers.extend(public_site_providers)
+except Exception as exc:
+    providers.append({
+        "id": "public-site-collectors", "name": "Sources publiques autorisées",
+        "url": "", "count": 0, "state": "error", "checkedAt": STAMP,
+        "detail": f"Enrichissement suspendu ({type(exc).__name__})."
+    })
 print(json.dumps({"updatedAt":STAMP,"events":list(events.values()),"forecasts":[],"externalTips":external_tips,"providers":providers,"bookmakerOdds":bookmaker_odds,"formula1Races":formula1_races},ensure_ascii=False))
