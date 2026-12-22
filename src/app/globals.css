@@ -767,3 +767,6 @@ html[data-density="compact"] .stack{gap:10px}
 .match-predictions-panel .prediction-group{width:100%}
 .match-predictions-panel .prediction-outcome{min-width:0}
 @media(max-width:520px){.prediction-outcome-head{align-items:flex-start}.prediction-meta-inline{justify-content:flex-start;gap:6px}.prediction-choice{max-width:100%;overflow-wrap:anywhere}}
+
+
+.combo-history-panel{display:grid;gap:12px}.combo-history-entry{border:1px solid var(--line);border-radius:13px;padding:14px;display:grid;gap:9px;background:var(--surface)}.combo-history-head,.combo-history-total{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.combo-history-leg{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}.combo-history-leg span{color:var(--muted)}.combo-history-total{padding-top:7px;font-size:13px}.combo-history-panel .button{justify-self:start;border:0;border-radius:10px;padding:11px 16px;background:var(--accent);color:white;font-weight:700;cursor:pointer}.combo-history-panel .text-button{justify-self:start;border:0;background:transparent;color:var(--muted);text-decoration:underline;cursor:pointer;padding:4px 0}
