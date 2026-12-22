@@ -9,6 +9,8 @@ import { settle } from "@/lib/money/engine";
 type Item = {event:MoneyEvent; prediction:Prediction};
 type PreparedItem = Item & {pick:Pick; quote?:BookmakerOdd};
 type Combo = {items:PreparedItem[]; probability:number; odds:number|null; score:number};
+type StoredCombo = {id:string;title:string;createdAt:string;items:Array<{event:MoneyEvent;pick:Pick;confidence:number;quote?:BookmakerOdd}>;probability:number;odds:number|null};
+const COMBO_HISTORY_KEY = "money-combination-history-v1";
 
 const clean=(value:string)=>value.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
 function stableComboId(value:string){let a=2166136261,b=2246822519;for(let i=0;i<value.length;i++){const n=value.charCodeAt(i);a=Math.imul(a^n,16777619);b=Math.imul(b^n,3266489917);}return "combo-"+(a>>>0).toString(16).padStart(8,"0")+(b>>>0).toString(16).padStart(8,"0");}
