@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { BookmakerOdd, MoneyEvent, Pick, Prediction } from "@/lib/money/types";
 import { percent } from "@/lib/money/types";
+import { settle } from "@/lib/money/engine";
 
 type Item = {event:MoneyEvent; prediction:Prediction};
 type PreparedItem = Item & {pick:Pick; quote?:BookmakerOdd};
@@ -115,13 +116,13 @@ function ComboCard({combo,title,target}:{combo:Combo;title:string;target?:number
   </article>;
 }
 
-export function CombinationLab({items,bookmakerOdds=[]}:{items:Item[];bookmakerOdds?:BookmakerOdd[]}) {
+export function CombinationLab({items,bookmakerOdds=[],results=[]}:{items:Item[];bookmakerOdds?:BookmakerOdd[];results?:MoneyEvent[]}) {\n  const [saved,setSaved]=useState<StoredCombo[]>([]);\n  const [historyReady,setHistoryReady]=useState(false);\n  useEffect(()=>{try{const raw=localStorage.getItem(COMBO_HISTORY_KEY);if(raw){const parsed=JSON.parse(raw);if(Array.isArray(parsed))setSaved(parsed);}}catch{}setHistoryReady(true);},[]);\n  useEffect(()=>{if(historyReady)localStorage.setItem(COMBO_HISTORY_KEY,JSON.stringify(saved));},[saved,historyReady]);
   const [legs,setLegs]=useState("2"),[mode,setMode]=useState("prudent");
   const prepared=useMemo(()=>prepare(items,bookmakerOdds),[items,bookmakerOdds]);
   const normalCombos=useMemo(()=>build(prepared,2,"prudent",10),[prepared]);
   const combos=useMemo(()=>build(prepared,Number(legs),mode,12),[prepared,legs,mode]);
   const targets=useMemo(()=>[10,20,30].map(target=>({target,result:targetCombo(prepared,target)})),[prepared]);
-  const withOdds=prepared.filter(x=>x.quote).length;
+  const withOdds=prepared.filter(x=>x.quote).length;\n  const toStored=(combo:Combo,title:string):StoredCombo=>({id:combo.items.map(x=>x.event.id+":"+x.pick.market+":"+x.pick.selection).join("|")+"|"+title, title, createdAt:new Date().toISOString(), items:combo.items.map(x=>({event:x.event,pick:x.pick,confidence:x.prediction.confidence,quote:x.quote})),probability:combo.probability,odds:combo.odds});\n  const saveDisplayed=()=>{const candidates=[...normalCombos.map((x,i)=>toStored(x,"Standard "+(i+1))),...targets.flatMap(({target,result})=>result?[toStored(result,"Objectif "+target)]:[]),...combos.map((x,i)=>toStored(x,"Simulation "+(i+1)))];setSaved(previous=>{const known=new Set(previous.map(x=>x.id));const fresh=candidates.filter(x=>!known.has(x.id));return [...fresh,...previous].slice(0,300);});};\n  const statusOf=(combo:StoredCombo)=>{const settled=combo.items.map(leg=>{const event=results.find(x=>x.id===leg.event.id);return event?.status==="postponed"?"void":event?.status==="finished"?settle(event,leg.pick):"pending";});if(settled.includes("loss"))return "Perdu";if(settled.includes("pending"))return "En attente";if(settled.includes("void"))return "Annulé";return "Gagné";};
   const distinctEvents=new Set(prepared.map(x=>x.event.id)).size;
   return <div className="stack">
     <section className="panel combo-overview">
@@ -137,6 +138,6 @@ export function CombinationLab({items,bookmakerOdds=[]}:{items:Item[];bookmakerO
       <label>Profil <select value={mode} onChange={e=>setMode(e.target.value)}><option value="prudent">Prudent · probabilités élevées</option><option value="equilibre">Équilibré · autour de 65 % par sélection</option><option value="risque">Cote plus élevée · plus spéculatif</option></select></label>
     </div><p className="muted">{combos.length} simulations affichées · {prepared.length} sélections candidates</p></section>
     {combos.length?combos.map((combo,i)=><ComboCard key={combo.items.map(x=>x.event.id+x.pick.market).join("|")} combo={combo} title={"Simulation "+(i+1)}/>):<div className="empty"><h3>Pas assez de rencontres</h3><p>Il faut au moins {legs} matchs distincts avec des pronostics.</p></div>}
-    <p className="notice">Les probabilités combinées sont le produit des probabilités individuelles et supposent l’indépendance des rencontres. Elles ne sont pas calibrées comme des probabilités de gain garanties. Les cotes évoluent et peuvent être absentes. MONEY ne place aucun pari.</p>
+    <section className="panel combo-history-panel"><div className="section-title"><h2>Historique des combinés créés</h2><span className="pill">{saved.length} enregistrés</span></div><p className="muted">Enregistre les propositions affichées pour les retrouver lors de tes prochaines visites, même après actualisation.</p><button type="button" className="button button-primary" onClick={saveDisplayed}>Enregistrer les combinés affichés</button>{saved.length?saved.map(combo=><article className="combo-history-entry" key={combo.id}><div className="combo-history-head"><strong>{combo.title}</strong><span className="pill">{statusOf(combo)}</span></div><small className="muted">Créé le {new Date(combo.createdAt).toLocaleString("fr-FR",{timeZone:"Africa/Porto-Novo"})}</small>{combo.items.map(leg=><div className="combo-history-leg" key={leg.event.id}><strong>{leg.event.home} — {leg.event.away}</strong><span>{leg.pick.label} · {percent(leg.pick.probability)}</span></div>)}<div className="combo-history-total"><span>{combo.items.length} matchs · probabilité indicative {percent(combo.probability)}</span><strong>{combo.odds?combo.odds.toFixed(2):"Cote indisponible"}</strong></div><button type="button" className="text-button" onClick={()=>setSaved(old=>old.filter(x=>x.id!==combo.id))}>Supprimer de l’historique</button></article>):<div className="empty"><h3>Aucun combiné enregistré</h3><p>Appuie sur « Enregistrer les combinés affichés » pour conserver tes propositions et suivre leurs résultats.</p></div>}</section>\n    <p className="notice">Les probabilités combinées sont le produit des probabilités individuelles et supposent l’indépendance des rencontres. Elles ne sont pas calibrées comme des probabilités de gain garanties. Les cotes évoluent et peuvent être absentes. MONEY ne place aucun pari.</p>
   </div>;
 }
