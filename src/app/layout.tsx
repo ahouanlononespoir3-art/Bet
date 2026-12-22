@@ -12,11 +12,11 @@ export const metadata: Metadata = {
     type:"website",locale:"fr_FR",siteName:"MONEY",
     title:"MONEY — Pronostics et analyses sportives",
     description:"Analyses sportives, probabilités estimées et statistiques transparentes.",
-    url:"/",images:[{url:"/icon-512.png",width:512,height:512,alt:"MONEY"}]
+    url:"/",images:[{url:"/money-logo.svg",width:760,height:250,alt:"MONEY — Sport Predict"}]
   },
-  twitter:{card:"summary",title:"MONEY — Pronostics et analyses sportives",description:"Analyses sportives, probabilités estimées et statistiques transparentes.",images:["/icon-512.png"]},
+  twitter:{card:"summary",title:"MONEY — Pronostics et analyses sportives",description:"Analyses sportives, probabilités estimées et statistiques transparentes.",images:["/money-logo.svg"]},
   appleWebApp:{capable:true,title:"MONEY",statusBarStyle:"default"},
-  icons:{icon:"/icon.svg",apple:"/icon-192.png"}
+  icons:{icon:"/icon.svg",apple:"/icon.svg"}
 };
 export const viewport:Viewport={themeColor:"#101c35",width:"device-width",initialScale:1};
 export default function RootLayout({children}:{children:React.ReactNode}) {

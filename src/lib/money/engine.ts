@@ -25,7 +25,7 @@ const SPORT_MODEL_CONFIG: Record<MoneyEvent["sport"], {homeAdvantage:number; for
   handball: {homeAdvantage:35, formWeight:.60, eloWeight:.40, confidenceCap:70},
   mma: {homeAdvantage:0, formWeight:.25, eloWeight:.75, confidenceCap:55}
 };
-export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] = [], now = new Date(), weights: Record<string,number> = {}): Prediction {
+export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] = [], now = new Date(), weights: Record<string,number> = {}, calibration: {temperature:number; observations:number} = {temperature:1,observations:0}): Prediction {
   // Date-only fixtures are treated as starting at midnight to avoid hindsight.
   const cutoff = Math.min(now.getTime(), Date.parse(event.startsAt));
   const past = history.filter(e => e.id !== event.id && e.sport === event.sport &&
@@ -85,8 +85,8 @@ export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] 
   }
   const modelSelection=(x:number, draw:number)=>x>=Math.max(draw,1-x-draw)?"home":draw>=1-x-draw?"draw":"away";
   const modelVotes: Vote[]=[
-    {source:modelName,selection:modelSelection(modelHome,d),weight:weights[modelName]??(modelName==="Poisson"?.75:.55)},
-    {source:"Elo",selection:modelSelection(elo*(1-d),d),weight:weights.Elo??(modelName==="Poisson"?.25:.45)}
+    {source:modelName,selection:modelSelection(modelHome,d),weight:weights[modelName]??profile.formWeight},
+    {source:"Elo",selection:modelSelection(elo*(1-d),d),weight:weights.Elo??profile.eloWeight}
   ];
   const internalLeader=modelSelection(h,d);
   const external=votes.filter(v=>v.weight>0 && ["home","draw","away"].includes(v.selection) && !modelVotes.some(m=>m.source===v.source));
@@ -112,6 +112,16 @@ export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] 
   a = sports[event.sport].draw ? 1 - h - d : 1 - h;
   over = .5 + (over - .5) * evidence;
   btts = .5 + (btts - .5) * evidence;
+  // Temperature scaling calibrates the complete outcome distribution without changing its ordering.
+  if (calibration.observations >= 60 && Number.isFinite(calibration.temperature) && calibration.temperature > 0) {
+    const raw = sports[event.sport].draw ? [h,d,a] : [h,a];
+    const powered = raw.map(p => Math.pow(Math.max(1e-9,p), 1 / calibration.temperature));
+    const sum = powered.reduce((total,p) => total + p, 0);
+    const scaled = powered.map(p => p / sum);
+    h = scaled[0];
+    if (sports[event.sport].draw) d = scaled[1];
+    a = scaled[scaled.length - 1];
+  }
   const result = [
     {selection:"home", label:event.home, probability:h},
     ...(sports[event.sport].draw ? [{selection:"draw",label:"Match nul",probability:d}] : []),
@@ -122,22 +132,27 @@ export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] 
     const delta = y.probability - x.probability;
     return Math.abs(delta) < 1e-9 ? 0 : delta;
   });
-  const picks: Pick[] = [{market:"result",...result[0]}];
+  const picks: Pick[] = result.filter(x=>x.probability>0.46).map(x=>({market:"result",...x}));
   if (event.sport==="football") {
     const doubles=[{selection:"home-draw",label:event.home+" ou nul",probability:h+d},
       {selection:"draw-away",label:"Nul ou "+event.away,probability:d+a},
       {selection:"home-away",label:"Sans match nul",probability:h+a}].sort((x,y)=>y.probability-x.probability);
     // A double chance is neutral at 2/3 when the three 1X2 outcomes are equal.
     // Do not publish it as a useful pick unless it beats that baseline by 4 points.
-    if(doubles[0].probability>2/3+.04) picks.push({market:"double",...doubles[0]});
-    picks.push({market:"total25",selection:over>=.5?"over":"under",label:over>=.5?"+ de 2,5 buts":"− de 2,5 buts",probability:Math.max(over,1-over)});
-    picks.push({market:"btts",selection:btts>=.5?"yes":"no",label:btts>=.5?"Les deux équipes marquent":"Au moins une équipe sans but",probability:Math.max(btts,1-btts)});
+    if(doubles[0].probability>0.46) picks.push({market:"double",...doubles[0]});
+    const totalPick={market:"total25" as const,selection:over>=.5?"over":"under",label:over>=.5?"+ de 2,5 buts":"− de 2,5 buts",probability:Math.max(over,1-over)};
+    const bttsPick={market:"btts" as const,selection:btts>=.5?"yes":"no",label:btts>=.5?"Les deux équipes marquent":"Au moins une équipe sans but",probability:Math.max(btts,1-btts)};
+    if(totalPick.probability>0.46) picks.push(totalPick);
+    if(bttsPick.probability>0.46) picks.push(bttsPick);
   }
   const valid=[...modelVotes,...external].filter(v=>v.weight>0 && ["home","draw","away"].includes(v.selection));
   const weight=valid.reduce((s,v)=>s+v.weight,0);
-  const agreement=weight ? valid.filter(v=>v.selection===picks[0].selection).reduce((s,v)=>s+v.weight,0)/weight : null;
+  // A market can legitimately have no selection above the strict 46% display threshold.
+  // Keep the forecast calculable without publishing a below-threshold pick.
+  const leader=picks[0]??result[0];
+  const agreement=weight ? valid.filter(v=>v.selection===leader.selection).reduce((s,v)=>s+v.weight,0)/weight : null;
   const baseline=outcomeBaseline;
-  const edge=Math.max(0,picks[0].probability-baseline);
+  const edge=Math.max(0,leader.probability-baseline);
   const confidence=Math.round(clamp(15+Math.min(sample,12)*3+(agreement===null?0:Math.max(0,agreement-.5)*10)+edge*25,15,Math.min(profile.confidenceCap,sample<5?35:sample<8?55:profile.confidenceCap)));
   const warnings:string[]=[];
   if(sample<5) warnings.push("Historique trop limité : les probabilités sont fortement rapprochées d'une estimation neutre.");
@@ -147,12 +162,50 @@ export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] 
   if(event.sport==="football" && !picks.some(p=>p.market==="double")) warnings.push("Double chance masquée : sa probabilité ne dépasse pas suffisamment le niveau neutre de 66,7 %. Un taux élevé sans avantage mesurable n'est pas présenté comme un signal utile.");
   if(externalDisagrees) warnings.push("Les pronostics externes contredisent le consensus des modèles internes : ils sont signalés mais ne renversent pas seuls la sélection MONEY.");
   if(!external.length) warnings.push("Aucun pronostic externe indépendant vérifié n'a été reçu pour cette rencontre.");
+  if(calibration.observations >= 60) warnings.push("Probabilités ajustées par calibration chronologique sur "+calibration.observations+" prévisions historiques réglées.");
   return {eventId:event.id,generatedAt:now.toISOString(),picks,outcomes:result,confidence,sample,agreement,votes:valid,
+    ...(calibration.observations >= 60 ? {calibration:{method:"temperature-scaling" as const,temperature:calibration.temperature,observations:calibration.observations}} : {}),
     dataQuality:sample>=10?"good":sample>=5?"medium":"low",
     warnings,
     explanation:sample<5 ? "Estimation prudente : moins de cinq matchs récents par équipe dans cette compétition. Le modèle réduit volontairement les écarts de probabilité." :
-    "Estimation issue des résultats antérieurs au coup d'envoi, de la forme récente, d'un classement Elo et, si disponibles, de pronostics externes. Probabilités non garanties et non encore calibrées sur un échantillon indépendant."};
+    "Estimation issue des résultats antérieurs au coup d'envoi, de la forme récente, d'un classement Elo et, si disponibles, de pronostics externes. " +
+    (calibration.observations >= 60 ? "Les probabilités ont été recalibrées sur un historique de prévisions réglées." : "Les probabilités ne sont pas encore calibrées sur un échantillon indépendant.") + " Elles ne garantissent aucun résultat."};
 }
+export function learnedTemperature(events: MoneyEvent[], forecasts: Prediction[], sport: MoneyEvent["sport"], now = new Date()): {temperature:number;observations:number} {
+  const byId = new Map(events.map(event => [event.id,event]));
+  const rows: {probabilities:number[];actual:number}[] = [];
+  for (const forecast of forecasts) {
+    const event = byId.get(forecast.eventId);
+    const kickoff = event ? Date.parse(event.startsAt) : Number.NaN;
+    const generated = Date.parse(forecast.generatedAt);
+    if (!event || event.sport !== sport || event.status !== "finished" || !event.score ||
+        !Number.isFinite(kickoff) || !Number.isFinite(generated) || generated >= kickoff || kickoff >= now.getTime()) continue;
+    const outcomes = forecast.outcomes;
+    if (!outcomes || outcomes.length !== (sports[sport].draw ? 3 : 2)) continue;
+    const actualSelection = event.score[0] > event.score[1] ? "home" : event.score[0] === event.score[1] ? "draw" : "away";
+    const actual = outcomes.findIndex(outcome => outcome.selection === actualSelection);
+    const probabilities = outcomes.map(outcome => outcome.probability);
+    const total = probabilities.reduce((sum,p) => sum + p, 0);
+    if (actual < 0 || probabilities.some(p => !Number.isFinite(p) || p <= 0) || !Number.isFinite(total) || total <= 0) continue;
+    rows.push({probabilities:probabilities.map(p => p / total),actual});
+  }
+  if (rows.length < 60) return {temperature:1,observations:rows.length};
+  let bestTemperature = 1;
+  let bestLoss = Number.POSITIVE_INFINITY;
+  for (let step = 20; step <= 100; step++) {
+    const temperature = step / 40;
+    let loss = 0;
+    for (const row of rows) {
+      const powered = row.probabilities.map(p => Math.pow(Math.max(1e-9,p),1/temperature));
+      const total = powered.reduce((sum,p) => sum + p,0);
+      loss -= Math.log(Math.max(1e-12,powered[row.actual] / total));
+    }
+    loss = loss / rows.length + 0.02 * Math.pow(Math.log(temperature),2);
+    if (loss < bestLoss) { bestLoss = loss; bestTemperature = temperature; }
+  }
+  return {temperature:bestTemperature,observations:rows.length};
+}
+
 export function settle(event: MoneyEvent, pick: Pick): "win" | "loss" | "pending" | "void" {
   if(event.status==="postponed") return "void";
   if(event.status!=="finished" || !event.score) return "pending";
@@ -175,7 +228,7 @@ export function settle(event: MoneyEvent, pick: Pick): "win" | "loss" | "pending
   return win?"win":"loss";
 }
 export function combinations(items: {event: MoneyEvent; prediction: Prediction}[]) {
-  const unique=[...new Map(items.map(x=>[x.event.id,x])).values()];
+  const unique=[...new Map(items.filter(x=>x.prediction.picks.length>0).map(x=>[x.event.id,x])).values()];
   const sorted=[...unique].sort((a,b)=>b.prediction.picks[0].probability-a.prediction.picks[0].probability);
   const result: {event:MoneyEvent; prediction:Prediction}[][]=[];
   const seen=new Set<string>();
@@ -199,9 +252,11 @@ export function learnedWeights(events: MoneyEvent[], forecasts: Prediction[], sp
     }
   }
   const result:Record<string,number>={};
+  const profile=SPORT_MODEL_CONFIG[sport];
+  const modelName=sport==="football"||sport==="baseball"||sport==="hockey"?"Poisson":"Forme";
   for(const [name,s] of stats) if(s.total>=20) {
     const rate=(s.wins+3)/(s.total+6);
-    const prior=name==="Poisson"?.75:name==="Elo"?.25:.55;
+    const prior=name==="Elo"?profile.eloWeight:name===modelName?profile.formWeight:.55;
     result[name]=Math.max(.1,prior*(.5+rate));
   }
   return result;

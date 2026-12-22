@@ -1,6 +1,6 @@
 import snapshot from "../../../data/snapshot.json";
 import type { Snapshot, MoneyEvent, Prediction } from "./types";
-import { analyze, learnedWeights, settle } from "./engine";
+import { analyze, learnedTemperature, learnedWeights, settle } from "./engine";
 export const data = snapshot as unknown as Snapshot;
 
 function beninDayStart(now: Date) {
@@ -12,7 +12,7 @@ function beninDayStart(now: Date) {
 }
 
 export function upcoming(days = 2, now = new Date(), calculateMissing = true): {event:MoneyEvent; prediction:Prediction}[] {
-  const saved = new Map(data.forecasts.map(p => [p.eventId, p]));
+  const saved = new Map(data.forecasts.map(p => [p.eventId, {...p,picks:p.picks.filter(x=>x.probability>0.46),outcomes:p.outcomes?.filter(x=>x.probability>0.46)}]));
   const start = beninDayStart(now).getTime();
   const end = start + Math.max(1, days) * 86400000;
   return data.events.filter(e => e.status === "scheduled" &&
@@ -21,7 +21,8 @@ export function upcoming(days = 2, now = new Date(), calculateMissing = true): {
     .map(event => ({
       event,
       prediction: saved.get(event.id) ?? (calculateMissing ? analyze(
-        event, data.events, [], now, learnedWeights(data.events, data.forecasts, event.sport, now)
+        event, data.events, [], now, learnedWeights(data.events, data.forecasts, event.sport, now),
+        learnedTemperature(data.events, data.forecasts, event.sport, now)
       ) : {
         eventId: event.id, generatedAt: now.toISOString(), picks: [], confidence: 0,
         sample: 0, agreement: null, votes: [],
@@ -39,6 +40,8 @@ export function history(now = new Date()) {
     if (!score || !Number.isFinite(score[0]) || !Number.isFinite(score[1])) return [];
     const kickoff = Date.parse(event.startsAt);
     if (!Number.isFinite(kickoff) || kickoff > now.getTime()) return [];
-    return [{event, prediction, outcome: settle(event, prediction.picks[0])}];
+    const visiblePrediction={...prediction,picks:prediction.picks.filter(x=>x.probability>0.46),outcomes:prediction.outcomes?.filter(x=>x.probability>0.46)};
+    if(!visiblePrediction.picks.length) return [];
+    return [{event, prediction:visiblePrediction, outcome: settle(event, visiblePrediction.picks[0])}];
   }).sort((a,b) => Date.parse(b.event.startsAt) - Date.parse(a.event.startsAt));
 }

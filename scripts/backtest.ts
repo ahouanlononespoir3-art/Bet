@@ -1,72 +1,117 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { analyze, settle } from "../src/lib/money/engine";
-import type { Snapshot } from "../src/lib/money/types";
+import { analyze, learnedTemperature, learnedWeights, settle } from "../src/lib/money/engine";
+import type { MoneyEvent, Sport, Snapshot } from "../src/lib/money/types";
+import { sports } from "../src/lib/money/types";
 
 const snapshot = JSON.parse(readFileSync("data/snapshot.json", "utf8")) as Snapshot;
 const finished = snapshot.events
-  .filter(event => event.sport === "football" && event.status === "finished" && event.score)
+  .filter(event => event.status === "finished" && event.score)
   .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+const selections = (sport: Sport) => sports[sport].draw ? ["home", "draw", "away"] : ["home", "away"];
+type Row = {
+  event: MoneyEvent;
+  prediction: ReturnType<typeof analyze>;
+  actual: string;
+  won: boolean;
+  actualProbability: number;
+  baselineProbability: number;
+  baselineWon: boolean;
+  baselineOutcomes: {selection:string;probability:number}[];
+};
+const rowsBySport = new Map<Sport, Row[]>();
 
-// Rolling-origin evaluation: each prediction only sees results available before its kickoff.
-const rows = finished.slice(-1000).flatMap(event => {
-  const at = new Date(Date.parse(event.startsAt) + (event.timeKnown ? 5 : 24) * 3600000);
-  const prediction = analyze(event, snapshot.events, [], at);
-  const actual = settle(event, prediction.picks[0]);
-  if (actual !== "win" && actual !== "loss") return [];
-  const actualSelection = event.score![0] > event.score![1] ? "home"
-    : event.score![0] === event.score![1] ? "draw" : "away";
-  const actualProbability = prediction.outcomes?.find(outcome => outcome.selection === actualSelection)?.probability ?? 0;
-  const topProbability = prediction.picks[0].probability;
-  return [{ event, prediction, actual, actualSelection, actualProbability, topProbability }];
-});
+// Rolling-origin evaluation: each match is evaluated using only information
+// that existed before its kickoff. Same-time matches never train each other.
+for (const sport of Object.keys(sports) as Sport[]) {
+  const allSportResults = finished.filter(event => event.sport === sport);
+  const candidates = allSportResults.slice(-1000);
+  const classes = selections(sport);
+  const counts = Object.fromEntries(classes.map(key => [key, 1])) as Record<string, number>;
+  const firstKickoff = candidates.length ? Date.parse(candidates[0].startsAt) : Number.POSITIVE_INFINITY;
+  for (const old of allSportResults.filter(event => Date.parse(event.startsAt) < firstKickoff)) {
+    const key = old.score![0] > old.score![1] ? "home" : old.score![0] === old.score![1] ? "draw" : "away";
+    if (key in counts) counts[key]++;
+  }
+  const rows: Row[] = [];
+  let index = 0;
+  while (index < candidates.length) {
+    const kickoff = Date.parse(candidates[index].startsAt);
+    let end = index + 1;
+    while (end < candidates.length && Date.parse(candidates[end].startsAt) === kickoff) end++;
+    const totalPrior = classes.reduce((sum,key) => sum + counts[key],0);
+    const baselineOutcomes = classes.map(selection => ({selection,probability:counts[selection]/totalPrior}));
+    const baseline = [...baselineOutcomes].sort((a,b)=>b.probability-a.probability)[0];
+    for (const event of candidates.slice(index,end)) {
+      if (!Number.isFinite(kickoff)) continue;
+      const trainingCutoff = new Date(kickoff);
+      const weights = learnedWeights(snapshot.events, snapshot.forecasts, sport, trainingCutoff);
+      const temperature = learnedTemperature(snapshot.events, snapshot.forecasts, sport, trainingCutoff);
+      const predictionAt = new Date(kickoff + (event.timeKnown ? 5 : 24) * 3600000);
+      const prediction = analyze(event, snapshot.events, [], predictionAt, weights, temperature);
+      const actual = event.score![0] > event.score![1] ? "home"
+        : event.score![0] === event.score![1] ? "draw" : "away";
+      const actualProbability = prediction.outcomes?.find(outcome => outcome.selection === actual)?.probability;
+      const picked = prediction.picks[0];
+      if (!picked || actualProbability === undefined || !Number.isFinite(actualProbability)) continue;
+      rows.push({
+        event, prediction, actual, won:settle(event,picked)==="win", actualProbability,
+        baselineProbability:counts[actual]/totalPrior, baselineWon:baseline.selection===actual,
+        baselineOutcomes
+      });
+    }
+    // Add results only after every match at this kickoff has been evaluated.
+    for (const event of candidates.slice(index,end)) {
+      const key = event.score![0] > event.score![1] ? "home" : event.score![0] === event.score![1] ? "draw" : "away";
+      if (key in counts) counts[key]++;
+    }
+    index = end;
+  }
+  rowsBySport.set(sport,rows);
+}
 
-const count = rows.length;
-const wins = rows.filter(row => row.actual === "win").length;
-const accuracy = count ? wins / count : null;
-const homeBaseline = count ? rows.filter(row => row.actualSelection === "home").length / count : null;
-const topPickBrier = count ? rows.reduce((sum, row) => sum + (row.topProbability - (row.actual === "win" ? 1 : 0)) ** 2, 0) / count : null;
-const multiclassBrier = count ? rows.reduce((sum, row) => {
-  const probabilities = row.prediction.outcomes ?? [];
-  return sum + probabilities.reduce((score, outcome) => score + (outcome.probability - (outcome.selection === row.actualSelection ? 1 : 0)) ** 2, 0);
-}, 0) / count : null;
-const logLoss = count ? rows.reduce((sum, row) => sum - Math.log(Math.max(1e-12, row.actualProbability)), 0) / count : null;
-const probabilityBands = [
-  ["< 50 %", 0, .5], ["50–59 %", .5, .6], ["60–69 %", .6, .7],
-  ["70–79 %", .7, .8], ["80–89 %", .8, .9], ["90–100 %", .9, 1.000001],
-] as const;
-const calibration = probabilityBands.map(([label, low, high]) => {
-  const band = rows.filter(row => row.topProbability >= low && row.topProbability < high);
+const pct = (value: number | null) => value === null ? "—" : (value*100).toFixed(1)+" %";
+const metric = (value: number | null) => value === null ? "—" : value.toFixed(4);
+const summarize = (rows: Row[]) => {
+  if (!rows.length) return {count:0,accuracy:null,baselineAccuracy:null,brier:null,baselineBrier:null,logLoss:null,baselineLogLoss:null};
+  const modelBrier = rows.reduce((sum,row) => sum + (row.prediction.outcomes ?? []).reduce((score,outcome) =>
+    score + (outcome.probability-(outcome.selection===row.actual?1:0))**2,0),0)/rows.length;
+  const baselineBrier = rows.reduce((sum,row) => sum + row.baselineOutcomes.reduce((score,outcome) =>
+    score + (outcome.probability-(outcome.selection===row.actual?1:0))**2,0),0)/rows.length;
   return {
-    label, count: band.length,
-    predicted: band.length ? band.reduce((sum, row) => sum + row.topProbability, 0) / band.length : null,
-    observed: band.length ? band.filter(row => row.actual === "win").length / band.length : null,
+    count:rows.length,
+    accuracy:rows.filter(row=>row.won).length/rows.length,
+    baselineAccuracy:rows.filter(row=>row.baselineWon).length/rows.length,
+    brier:modelBrier,baselineBrier,
+    logLoss:rows.reduce((sum,row)=>sum-Math.log(Math.max(1e-12,row.actualProbability)),0)/rows.length,
+    baselineLogLoss:rows.reduce((sum,row)=>sum-Math.log(Math.max(1e-12,row.baselineProbability)),0)/rows.length
   };
-});
-const confidenceBands = [["Faible", 0, 55], ["Moyenne", 55, 75], ["Élevée", 75, 101]] as const;
-const confidence = confidenceBands.map(([label, low, high]) => {
-  const band = rows.filter(row => row.prediction.confidence >= low && row.prediction.confidence < high);
-  return { label, count: band.length, rate: band.length ? band.filter(row => row.actual === "win").length / band.length : null };
-});
-const pct = (value: number | null) => value === null ? "Non calculable" : (value * 100).toFixed(1) + " %";
-const metric = (value: number | null) => value === null ? "Non calculable" : value.toFixed(4);
-const date = new Date().toISOString().slice(0, 10);
+};
+
+const report = (Object.keys(sports) as Sport[]).map(sport => ({sport,...summarize(rowsBySport.get(sport)??[])}));
+const total = summarize([...rowsBySport.values()].flat());
+const date = new Date().toISOString().slice(0,10);
 const lines = [
-  "# Performance", "", "## Évaluation rétrospective", "",
-  "Test chronologique à origine glissante sur les 1 000 dernières rencontres de football terminées disponibles. Chaque estimation est calculée à partir des seules données antérieures au coup d’envoi. Les probabilités historiques réellement publiées ne sont pas conservées : ce test mesure donc le modèle actuel sur un passé reconstruit et non les pronostics qui auraient été affichés à l’époque.", "",
-  "| Indicateur | Valeur |", "| --- | ---: |",
-  "| Rencontres évaluées | " + count + " |",
-  "| Réussite du meilleur choix 1X2 | " + pct(accuracy) + " |",
-  "| Référence : toujours choisir le domicile | " + pct(homeBaseline) + " |",
-  "| Brier binaire du meilleur choix (référence 0,25 à 50 %) | " + metric(topPickBrier) + " |",
-  "| Brier multiclasses 1X2 (référence uniforme ≈ 0,6667) | " + metric(multiclassBrier) + " |",
-  "| Log loss 1X2 (plus bas est meilleur) | " + metric(logLoss) + " |",
-  "| Données disponibles jusqu’au | " + date + " |", "",
-  "## Calibration des probabilités du meilleur choix", "",
-  "| Probabilité annoncée | Rencontres | Moyenne annoncée | Réussite observée |", "| --- | ---: | ---: | ---: |",
-  ...calibration.map(row => "| " + row.label + " | " + row.count + " | " + pct(row.predicted) + " | " + pct(row.observed) + " |"), "",
-  "## Résultats par niveau de confiance", "", "| Niveau | Rencontres | Réussite |", "| --- | ---: | ---: |",
-  ...confidence.map(row => "| " + row.label + " | " + row.count + " | " + pct(row.rate) + " |"), "",
-  "Le Brier multiclasses additionne les erreurs sur les trois issues (domicile, nul, extérieur). Le Brier binaire évalue la probabilité du meilleur choix comme événement réussite/échec. Les références indiquées sont des repères théoriques, pas des résultats garantis. Un échantillon plus large et une validation chronologique indépendante restent nécessaires.", ""
+  "# Performance MONEY", "",
+  "## Évaluation chronologique multi-sports", "",
+  "Chaque sport est évalué séparément, sur les 1 000 derniers résultats disponibles au maximum. Les paramètres appris et les fréquences de référence sont limités aux rencontres antérieures au coup d’envoi. Les rencontres ayant exactement le même horaire ne s’entraînent pas mutuellement.", "",
+  "Le benchmark est une prévision simple fondée sur la fréquence historique des issues du même sport, avec lissage de Laplace. Le Brier et le log loss sont des scores probabilistes (plus bas = meilleur). Une absence de données suffisantes n’est pas interprétée comme une performance nulle.", "",
+  "| Sport | Matchs | Réussite MONEY | Réussite fréquence | Brier MONEY | Brier fréquence | Log loss MONEY | Log loss fréquence |",
+  "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+  ...report.map(row => "| "+sports[row.sport].name+" | "+row.count+" | "+pct(row.accuracy)+" | "+pct(row.baselineAccuracy)+" | "+metric(row.brier)+" | "+metric(row.baselineBrier)+" | "+metric(row.logLoss)+" | "+metric(row.baselineLogLoss)+" |"),
+  "",
+  "## Ensemble des sports", "",
+  "| Indicateur | MONEY |",
+  "| --- | ---: |",
+  "| Rencontres évaluées | "+total.count+" |",
+  "| Réussite du meilleur choix | "+pct(total.accuracy)+" |",
+  "| Réussite du benchmark fréquence | "+pct(total.baselineAccuracy)+" |",
+  "| Brier multiclasses | "+metric(total.brier)+" (benchmark "+metric(total.baselineBrier)+") |",
+  "| Log loss | "+metric(total.logLoss)+" (benchmark "+metric(total.baselineLogLoss)+") |",
+  "| Données disponibles jusqu’au | "+date+" |",
+  "",
+  "## Limites", "",
+  "Ce backtest reconstruit les estimations avec le moteur actuel : il ne représente pas exactement les pronostics historiques affichés aux utilisateurs. Les volumes de données diffèrent fortement selon les sports. Les résultats avec moins de 50 rencontres restent exploratoires et ne justifient pas un réglage automatique des paramètres. Aucun modèle n’est déclaré supérieur sans amélioration cohérente des scores probabilistes sur un échantillon indépendant.", ""
 ].join("\n");
-writeFileSync("PERFORMANCE.md", lines);
-console.log("Bilan chronologique calculé sur", count, "rencontres.");
+writeFileSync("PERFORMANCE.md",lines);
+console.log("Bilan multi-sports calculé :",total.count,"rencontres.");
+for (const row of report) console.log(sports[row.sport].name+":",row.count,"matchs | réussite",pct(row.accuracy),"| Brier",metric(row.brier),"| log loss",metric(row.logLoss));

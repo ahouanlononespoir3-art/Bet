@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { parsePariFootLive } from "@/lib/money/parifoot-live";
+import { data } from "@/lib/money/data";
 import { parseRueDesJoueursLive, RUE_DES_JOUEURS_LIVE_URL } from "@/lib/money/ruedesjoueurs-live";
 
 export const revalidate = 15;
@@ -114,8 +115,11 @@ export async function GET() {
       return score[0] === match.score[0] && score[1] === match.score[1];
     });
     const disagreements = confirmations.filter((item) => !confirmedSources.includes(item));
+    const moneyCandidates = data.events.filter((event) => event.sport === "football" && event.status !== "postponed" && sameFixture(match, event));
+    const moneyEvent = moneyCandidates.length === 1 ? moneyCandidates[0] : undefined;
     return {
       ...match,
+      ...(moneyEvent ? { eventId: moneyEvent.id } : {}),
       eventSources: [...new Set([...match.eventSources, ...confirmedSources.map((item) =>
         pariFoot.includes(item) ? "parifoot-live" : "ruedesjoueurs-live")])],
       sourceLinks: [

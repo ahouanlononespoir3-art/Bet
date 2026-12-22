@@ -2,8 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { data } from "@/lib/money/data";
 import { analyze, settle } from "@/lib/money/engine";
-import { formatDate, percent, sports } from "@/lib/money/types";
-import { Heading, Confidence, BookmakerMarkets } from "@/components/money-ui";
+import { formatDate, percent, sports, type BookmakerOdd, type Pick } from "@/lib/money/types";
+import { Heading, Confidence } from "@/components/money-ui";
 import { FavoriteButton } from "@/components/favorite";
 import { TeamLogo } from "@/components/team-logo";
 
@@ -13,6 +13,52 @@ const marketNames: Record<string,string> = {
 };
 const resultNames = (selection:string) =>
   selection==="home" ? "Victoire domicile" : selection==="draw" ? "Match nul" : selection==="away" ? "Victoire extérieur" : selection;
+
+
+const normalize = (value:string) => value.normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("fr").replace(/[^a-z0-9]+/g," ").trim();
+function matchingOdd(event:{id:string;home:string;away:string}, pick:Pick, odds:BookmakerOdd[]) {
+  const active=odds.filter(o=>o.eventId===event.id&&o.status==="active"&&Number.isFinite(o.odds)&&o.odds>1);
+  const latest=(rows:BookmakerOdd[])=>[...rows].sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt))[0];
+  const wanted=normalize(pick.label), selection=normalize(pick.selection);
+  const marketAliases:Record<string,string[]> = {
+    result:["1x2","resultat du match","match winner","winner"],
+    double:["double chance","double"],
+    total25:["total buts","over under","total goals","total"],
+    btts:["les deux equipes marquent","both teams to score","btts"],
+    total:["total"],
+    handicap:["handicap","spread"]
+  };
+  const marketRows=active.filter(o=>{
+    const name=normalize(o.market);
+    if(pick.market==="result") return o.marketId==="1" || marketAliases.result.some(alias=>name.includes(alias));
+    if(/^marche\s*#?\d+$/.test(name)) return false;
+    return (marketAliases[pick.market]??[]).some(alias=>name.includes(alias));
+  });
+  const exact=marketRows.filter(o=>{
+    const label=normalize(o.selection);
+    if(label===wanted||label===selection) return true;
+    if(pick.market==="result" && o.marketId==="1") {
+      const id=String(o.selectionId);
+      return (pick.selection==="home"&&id==="1")||(pick.selection==="draw"&&id==="2")||(pick.selection==="away"&&id==="3");
+    }
+    const home=normalize(event.home), away=normalize(event.away);
+    if(pick.market==="result") return (pick.selection==="home"&&label.includes(home))||(pick.selection==="away"&&label.includes(away))||(pick.selection==="draw"&&/(nul|draw|tie)/.test(label));
+    if(pick.market==="total25" || pick.market==="total") {
+      const line=Number(o.line);
+      const lineOk=o.line==null||!Number.isFinite(line)||line===2.5||label.includes("2 5");
+      return lineOk && ((pick.selection==="over"&&/(over|plus|plus de)/.test(label))||(pick.selection==="under"&&/(under|moins|moins de)/.test(label)));
+    }
+    if(pick.market==="btts") return pick.selection==="yes"?/(yes|oui|both teams|les deux)/.test(label):/(no|non|not|une equipe|au moins une)/.test(label);
+    if(pick.market==="double") {
+      const hasHome=label.includes(normalize(event.home)),hasAway=label.includes(normalize(event.away));
+      return pick.selection==="home-draw" ? hasHome&&/(nul|draw)/.test(label) :
+        pick.selection==="draw-away" ? hasAway&&/(nul|draw)/.test(label) :
+        pick.selection==="home-away" ? hasHome&&hasAway : false;
+    }
+    return false;
+  });
+  return latest(exact);
+}
 
 function outcomeStatus(status:string) {
   if(status==="win") return {label:"Réussi",tone:"won"};
@@ -38,14 +84,14 @@ export default async function Match({params}:{params:Promise<{id:string}>}) {
       .sort((a,b)=>Date.parse(a.updatedAt)-Date.parse(b.updatedAt))
       .map(odd=>[`${odd.marketId}|${odd.selectionId}|${odd.line??""}`,odd])
   ).values()).sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt));
-  const rankedPicks=[...p.picks].sort((a,b)=>b.probability-a.probability);
-  const best=rankedPicks[0]??p.picks[0];
-  const topPicks=rankedPicks.slice(0,4);
-  const outcomes=p.outcomes?.length ? p.outcomes : p.picks.filter(x=>x.market==="result").map(x=>({selection:x.selection,label:x.label,probability:x.probability}));
+  const rankedPicks=p.picks.filter(x=>x.probability>0.46).sort((a,b)=>b.probability-a.probability);
+  const detailedPicks=rankedPicks;
+  const outcomes=(p.outcomes?.length ? p.outcomes : p.picks.filter(x=>x.market==="result").map(x=>({selection:x.selection,label:x.label,probability:x.probability}))).filter(x=>x.probability>0.46);
+  const bestPick=detailedPicks[0]??(outcomes.length?{market:"result" as const,selection:outcomes[0].selection,label:outcomes[0].label,probability:outcomes[0].probability}:undefined);
+  const bestOdd=bestPick?matchingOdd(e,bestPick,bookmakerOdds):undefined;
   const past=data.events.filter(x=>x.sport===e.sport&&x.competition===e.competition&&x.status==="finished"&&x.score&&Date.parse(x.startsAt)<Date.parse(e.startsAt)&&(x.home===e.home||x.away===e.home||x.home===e.away||x.away===e.away)).sort((a,b)=>Date.parse(b.startsAt)-Date.parse(a.startsAt)).slice(0,8);
   const finished=e.status==="finished"&&e.score;
   const scoreStatus=finished?"FT":e.status==="postponed"?"Reporté":"À venir";
-  const bestStatus=outcomeStatus(settle(e,best));
   return <div className="match-detail-page">
     <Link href={"/sports/"+e.sport+"/"+e.competition} className="back-link">← {e.competitionName}</Link>
     <div className="match-detail-heading"><Heading kicker={sports[e.sport].name+" · "+e.competitionName} title="Fiche du match" description={formatDate(e)}/><FavoriteButton id={e.id}/></div>
@@ -60,53 +106,41 @@ export default async function Match({params}:{params:Promise<{id:string}>}) {
       <div className="match-team"><TeamLogo team={e.away} competition={e.competitionName} sport={e.sport} size={68} logoUrl={e.awayLogo} lookup={true}/><strong>{e.away}</strong></div>
     </section>
 
-    <section className="best-prediction-card">
-      <div className="detail-section-title">Meilleure prédiction</div>
+    {bestPick&&<section className="best-prediction-card" aria-label="Meilleure prédiction MONEY">
+      <div className="detail-section-title">Meilleure prédiction MONEY</div>
       <div className="best-prediction-content">
-        <span className="best-pick-label"><i className="prediction-dot green"/> {best.label}</span>
-        <span className={"result-badge "+bestStatus.tone}>{bestStatus.label}</span>
+        <span className="best-pick-label"><i className="prediction-dot"/>{marketNames[bestPick.market]??bestPick.market} · {bestPick.label}</span>
+        <div className="best-prediction-meta"><strong>{percent(bestPick.probability)}</strong>{bestOdd&&<span className="prediction-odd">1xBet · {bestOdd.odds.toFixed(2)}</span>}</div>
       </div>
-      <div className="best-prediction-meta"><span>Probabilité estimée</span><strong>{percent(best.probability)}</strong></div>
-    </section>
-
-    <section className="top-predictions-card">
-      <h2>Top prédictions</h2>
-      <div className="top-predictions-grid">
-        {topPicks.map((pick)=>{const status=outcomeStatus(settle(e,pick));return <article className="top-prediction-tile" key={pick.market}>
-          <span>{marketNames[pick.market]??pick.market}</span><strong>{pick.label}</strong>
-          <div className="top-tile-bottom"><b>{percent(pick.probability)}</b><span className={"result-badge "+status.tone}>{status.label}</span></div>
-        </article>})}
-      </div>
-    </section>
+      <p className="best-prediction-note">Sélection ayant la probabilité estimée la plus élevée parmi les pronostics retenus au-dessus de 46 %. Elle est également détaillée dans la section ci-dessous.</p>
+    </section>}
 
     <div className="match-detail-columns">
       <div className="stack">
         <section className="match-predictions-panel">
           <h2>Prédictions détaillées</h2>
-          <div className="prediction-group">
+          {outcomes.length>0&&<div className="prediction-group">
             <h3>1X2</h3>
-            {outcomes.map((outcome)=>{const status=outcomeStatus(settle(e,{market:"result",selection:outcome.selection,label:outcome.label,probability:outcome.probability}));return <div className="prediction-outcome" key={outcome.selection}>
-              <div className="prediction-outcome-head"><span className={"prediction-choice "+(outcome.selection==="home"?"choice-home":outcome.selection==="draw"?"choice-draw":"choice-away")}><i className="prediction-dot"/>{resultNames(outcome.selection)}</span><span className={"result-badge "+status.tone}>{status.label}</span></div>
-              <div className="prediction-progress-row"><div className="prediction-progress"><i style={{width:Math.max(0,Math.min(100,outcome.probability*100))+"%"}}/></div><strong>{percent(outcome.probability)}</strong></div>
+            {outcomes.map((outcome)=>{const pick={market:"result" as const,selection:outcome.selection,label:outcome.label,probability:outcome.probability};const status=outcomeStatus(settle(e,pick));const odd=matchingOdd(e,pick,bookmakerOdds);return <div className="prediction-outcome" key={outcome.selection}>
+              <div className="prediction-outcome-head"><span className={"prediction-choice "+(outcome.selection==="home"?"choice-home":outcome.selection==="draw"?"choice-draw":"choice-away")}><i className="prediction-dot"/>{resultNames(outcome.selection)}</span><span className="prediction-meta-inline"><b>{percent(outcome.probability)}</b>{odd&&<span className="prediction-odd">1xBet · {odd.odds.toFixed(2)}</span>}<span className={"result-badge "+status.tone}>{status.label}</span></span></div>
+              <div className="prediction-progress-row"><div className="prediction-progress"><i style={{width:Math.max(0,Math.min(100,outcome.probability*100))+"%"}}/></div></div>
             </div>})}
-          </div>
-          <div className="prediction-group">
+          </div>}
+          {detailedPicks.some(x=>x.market!=="result")&&<div className="prediction-group">
             <h3>Autres marchés</h3>
-            {p.picks.filter(x=>x.market!=="result").map(pick=>{const status=outcomeStatus(settle(e,pick));return <div className="prediction-outcome" key={pick.market}>
-              <div className="prediction-outcome-head"><span className="prediction-choice choice-market"><i className="prediction-dot"/>{marketNames[pick.market]??pick.market} · {pick.label}</span><span className={"result-badge "+status.tone}>{status.label}</span></div>
-              <div className="prediction-progress-row"><div className="prediction-progress"><i style={{width:Math.max(0,Math.min(100,pick.probability*100))+"%"}}/></div><strong>{percent(pick.probability)}</strong></div>
+            {detailedPicks.filter(x=>x.market!=="result").map(pick=>{const status=outcomeStatus(settle(e,pick));const odd=matchingOdd(e,pick,bookmakerOdds);return <div className="prediction-outcome" key={pick.market+"-"+pick.selection+"-"+pick.label}>
+              <div className="prediction-outcome-head"><span className="prediction-choice choice-market"><i className="prediction-dot"/>{marketNames[pick.market]??pick.market} · {pick.label}</span><span className="prediction-meta-inline"><b>{percent(pick.probability)}</b>{odd&&<span className="prediction-odd">1xBet · {odd.odds.toFixed(2)}</span>}<span className={"result-badge "+status.tone}>{status.label}</span></span></div>
+              <div className="prediction-progress-row"><div className="prediction-progress"><i style={{width:Math.max(0,Math.min(100,pick.probability*100))+"%"}}/></div></div>
             </div>})}
-          </div>
+          </div>}
+          {!outcomes.length&&!detailedPicks.length&&<p className="muted">Aucune prédiction ne dépasse actuellement 46 % pour cette rencontre.</p>}
           <div className="prediction-model-footer"><Confidence prediction={p}/><p>{p.explanation}</p></div>
           {p.warnings?.length?<section className="notice"><strong>Qualité des données : {p.dataQuality==="good"?"bonne":p.dataQuality==="medium"?"moyenne":"limitée"}</strong><ul>{p.warnings.map((warning,i)=><li key={i}>{warning}</li>)}</ul></section>:null}
         </section>
         <section className="panel"><h2>Forme récente</h2>{past.length?past.map(x=><div className="market-row" key={x.id}><span>{x.home} — {x.away}</span><b>{x.score?.join(" – ")}</b></div>):<p className="muted">Historique insuffisant pour ces équipes.</p>}</section>
       </div>
       <div className="stack">
-        <section className="panel bookmaker-panel"><h2>Marchés et cotes disponibles</h2>
-          <p className="muted">Consultez les marchés et les sélections actuellement disponibles pour cette rencontre.</p>
-          <BookmakerMarkets eventId={e.id} odds={bookmakerOdds}/>
-        </section>
+
       </div>
     </div>
   </div>;

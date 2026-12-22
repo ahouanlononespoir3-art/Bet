@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Icon } from "./icons";
@@ -23,9 +24,10 @@ const navGroups: { title: string; items: readonly NavItem[] }[] = [
 
 const mobileNav = [
   ["Accueil", "/", "home"],
-  ["Matchs", "/analyses", "chart"],
+  ["Analyses", "/analyses", "chart"],
   ["Combinés", "/combines", "layers"],
-  ["Calendrier", "/calendrier", "calendar"],
+  ["Historique", "/historique", "clock"],
+  ["Menu", "#menu", "more"],
 ] as const;
 
 export function Shell({ children }: { children: React.ReactNode }) {
@@ -100,8 +102,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <MatchReminderRunner />
       <aside className="sidebar">
         <Link href="/" className="brand">
-          <span className="brand-mark">M<span>.</span></span>
-          <span><strong>MONEY</strong><small>Centre d&apos;analyse sportive</small></span>
+          <Image className="brand-mark" src="/money-logo.svg" alt="MONEY — Sport Predict" width={180} height={59} priority />
+          <span><strong>MONEY</strong><small>SPORT PREDICT</small><small className="brand-tagline">Analysez. Prédisez. Gagnez !</small></span>
         </Link>
         <div className="sidebar-caption">Votre espace</div>
         <nav className="side-nav" aria-label="Navigation principale">
@@ -125,7 +127,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <div className="workspace">
         <header className="topbar">
           <Link href="/" className="mobile-brand">
-            <span className="brand-mark">M<span>.</span></span><strong>MONEY</strong>
+            <Image className="brand-mark" src="/money-logo.svg" alt="MONEY — Sport Predict" width={132} height={44} priority />
           </Link>
           <div className="breadcrumb"><span>Votre espace</span><span>/</span><strong>{title}</strong></div>
           <div className="topbar-actions">
@@ -142,7 +144,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </header>
 
         {menuOpen && <button className="mobile-menu-backdrop" onClick={() => setMenuOpen(false)} aria-label="Fermer le menu" />}
-        <aside className={"mobile-drawer" + (menuOpen ? " is-open" : "")} aria-label="Toutes les rubriques" aria-hidden={!menuOpen}>
+        <aside id="money-mobile-drawer" className={"mobile-drawer" + (menuOpen ? " is-open" : "")} aria-label="Toutes les rubriques" aria-hidden={!menuOpen}>
           <div className="mobile-drawer-heading"><strong>Navigation</strong><span>Accédez à chaque espace de MONEY</span></div>
           <nav className="mobile-drawer-primary" aria-label="Accès rapides">{primaryNav.map(renderLink)}</nav>
           {navGroups.map(group => (
@@ -160,7 +162,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
       </div>
 
       <nav className="bottom-nav" aria-label="Navigation principale mobile">
-        {mobileNav.map(([label, href, icon]) => (
+        {mobileNav.map(([label, href, icon]) => href === "#menu" ? (
+          <button key={href} type="button" className={menuOpen ? "selected" : ""}
+            onClick={() => setMenuOpen(value => !value)} aria-expanded={menuOpen}
+            aria-controls="money-mobile-drawer">
+            <Icon name={icon} /><span>{label}</span>
+          </button>
+        ) : (
           <Link key={href} href={href} className={active(href) ? "selected" : ""}
             aria-current={active(href) ? "page" : undefined}>
             <Icon name={icon} /><span>{label}</span>

@@ -40,3 +40,25 @@
 .live-retry{margin-left:8px;background:none;border:0;cursor:pointer;font:inherit}
 @media(max-width:800px){.live-grid{grid-template-columns:1fr}}
 @media(max-width:520px){.live-detail-events li{grid-template-columns:1fr auto}.live-detail-events li strong{grid-column:1}.live-detail-events li>span:last-child{grid-column:2;grid-row:1 / span 2}.live-detail-stats-head,.live-detail-stat{gap:4px;padding:8px 6px;font-size:11px}}
+
+/* Match live: score comme zone d'ouverture des faits marquants, pronostics séparés. */
+.live-page{width:100%;max-width:1120px;margin:0 auto;gap:18px}
+.live-toolbar{display:grid;grid-template-columns:minmax(0,1fr);justify-content:stretch;width:100%;gap:14px}
+.live-toolbar-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.live-filters-row{display:flex;align-items:end;gap:14px;flex-wrap:wrap}
+.live-search{display:grid;gap:5px;flex:1 1 260px;color:var(--muted);font-size:12px}
+.live-search input{width:100%;min-height:40px;border:1px solid var(--line);border-radius:9px;padding:8px 11px;background:var(--surface);color:var(--text)}
+.live-status-tabs{display:flex;flex-wrap:wrap;gap:7px;width:100%}
+.live-status-tabs button{flex:1 1 100px;min-height:39px}
+.live-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;width:100%}
+.live-match{min-width:0;display:flex;flex-direction:column;align-items:stretch}
+.live-score-trigger{display:block;width:100%;padding:0;border:0;background:transparent;color:inherit;text-align:inherit;cursor:pointer}
+.live-score-trigger:focus-visible{outline:2px solid var(--accent);outline-offset:5px;border-radius:9px}
+.live-score-trigger .live-teams{width:100%}
+.live-score-hint{display:block;margin:0 auto 10px;color:var(--muted);font-size:11px;text-align:center}
+.live-score-hint span{display:inline-block;margin-left:4px;color:var(--accent);font-size:15px}
+.live-predictions-link{display:flex;align-items:center;justify-content:center;gap:8px;align-self:center;min-width:145px;margin:2px auto 12px;padding:8px 16px;border:1px solid var(--line);border-radius:9px;background:var(--soft);color:var(--accent);font-size:12px;font-weight:750}
+.live-predictions-link:hover{border-color:var(--accent)}
+.live-halftime{width:100%}
+@media(max-width:800px){.live-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){.live-toolbar{padding:14px}.live-toolbar-heading{align-items:flex-start}.live-status-tabs button{flex:1 1 calc(50% - 7px)}.live-filters-row{display:grid;grid-template-columns:minmax(0,1fr);width:100%}.live-filter{justify-content:space-between;width:100%}.live-filter select{max-width:68%;min-height:40px}.live-score-trigger .live-teams{margin:15px 0 8px}}

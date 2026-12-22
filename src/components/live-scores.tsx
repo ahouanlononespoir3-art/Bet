@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { TeamLogo } from "@/components/team-logo";
+import Link from "next/link";
 
 type LiveMatch = {
-  id: string; sourceId: string; eventStartAt?: string; competition: string;
+  id: string; sourceId: string; eventId?: string; eventStartAt?: string; competition: string;
   home: string; away: string; score: [number, number]; halfTimeScore?: [number, number];
   status: "live" | "halftime" | "finished"; statusLabel: string;
   eventSources: string[]; sourceLinks?: { name: string; url: string }[];
@@ -153,20 +154,21 @@ export function LiveScores() {
         <div className="live-match-meta"><span>{match.competition}</span><span className={`live-status ${match.status}`}>
           {match.status === "live" ? `● ${match.statusLabel}` : match.statusLabel}
         </span></div>
-        <div className="live-teams">
-          <div className="live-team"><TeamLogo team={match.home} competition={match.competition} sport="football" size={34}/><strong>{match.home}</strong></div>
-          <span className="live-result" aria-label={`Score ${match.score[0]} à ${match.score[1]}`}>{match.score[0]} – {match.score[1]}</span>
-          <div className="live-team"><TeamLogo team={match.away} competition={match.competition} sport="football" size={34}/><strong>{match.away}</strong></div>
-        </div>
+        <button className="live-score-trigger" type="button" aria-expanded={expandedId === match.id}
+          aria-controls={`details-${match.id}`} onClick={() => expandedId === match.id ? setExpandedId(null) : void loadDetails(match)}>
+          <span className="live-teams">
+            <span className="live-team"><TeamLogo team={match.home} competition={match.competition} sport="football" size={34}/><strong>{match.home}</strong></span>
+            <span className="live-result" aria-label={`Score ${match.score[0]} à ${match.score[1]}`}>{match.score[0]} – {match.score[1]}</span>
+            <span className="live-team"><TeamLogo team={match.away} competition={match.competition} sport="football" size={34}/><strong>{match.away}</strong></span>
+          </span>
+          <span className="live-score-hint">{expandedId === match.id ? "Masquer les faits marquants" : "Voir les faits marquants et statistiques"} <span aria-hidden="true">⌄</span></span>
+        </button>
+        {match.eventId && <Link className="live-predictions-link" href={"/matches/"+encodeURIComponent(match.eventId)}>Pronostics <span aria-hidden="true">→</span></Link>}
         <p className="live-halftime">
           {match.halfTimeScore ? `Mi-temps : ${match.halfTimeScore[0]} – ${match.halfTimeScore[1]}` : "Score actualisé"}
           {match.scoreConflict && <> · <strong className="live-conflict">⚠ Incohérence détectée dans le score</strong></>}
         </p>
         {match.goalEvents.length > 0 && <ul className="live-goals" aria-label="Buts">{match.goalEvents.map((goal, index) => <li key={`${goal.player}-${goal.minute}-${index}`}>⚽ {goal.player} · {goal.minute}</li>)}</ul>}
-        {match.detailAvailable !== false && <button className="live-details-toggle" type="button" aria-expanded={expandedId === match.id}
-          onClick={() => expandedId === match.id ? setExpandedId(null) : void loadDetails(match)}>
-          {expandedId === match.id ? "Masquer les faits" : "Faits marquants et statistiques"}
-        </button>}
         {expandedId === match.id && <div className="live-details" id={`details-${match.id}`}>
           {detailLoading[match.id] && <p className="muted" role="status">Chargement des faits de la rencontre…</p>}
           {detailErrors[match.id] && <div className="live-detail-error" role="status"><span>{detailErrors[match.id]}</span><button type="button" onClick={() => void loadDetails(match, true)}>Réessayer</button></div>}
