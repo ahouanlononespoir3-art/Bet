@@ -119,7 +119,29 @@ function ComboCard({combo,title,target}:{combo:Combo;title:string;target?:number
 export function CombinationLab({items,bookmakerOdds=[],results=[]}:{items:Item[];bookmakerOdds?:BookmakerOdd[];results?:MoneyEvent[]}) {
   const [saved,setSaved]=useState<StoredCombo[]>([]);
   const [historyReady,setHistoryReady]=useState(false);
-  useEffect(()=>{try{const raw=localStorage.getItem(COMBO_HISTORY_KEY);if(raw){const parsed=JSON.parse(raw);if(Array.isArray(parsed))setSaved(parsed);}}catch{}setHistoryReady(true);},[]);
+  const [syncStatus,setSyncStatus]=useState("Synchronisation…");
+  useEffect(()=>{
+    let active=true;
+    const sync=async()=>{
+      let local:StoredCombo[]=[];
+      try{const raw=localStorage.getItem(COMBO_HISTORY_KEY);const parsed=raw?JSON.parse(raw):[];if(Array.isArray(parsed))local=parsed;}catch{}
+      try{
+        const response=await fetch("/api/combination-history",{cache:"no-store"});
+        if(!response.ok)throw new Error("remote");
+        const data=await response.json();
+        const remote=Array.isArray(data.items)?data.items as StoredCombo[]:[];
+        const merged=new Map<string,StoredCombo>();
+        [...remote,...local].forEach(item=>{if(item&&typeof item.id==="string")merged.set(item.id,item);});
+        const all=[...merged.values()].sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt)).slice(0,300);
+        if(local.length)await fetch("/api/combination-history",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({items:local})});
+        if(active){setSaved(all);setSyncStatus("Synchronisé sur tous tes appareils");}
+      }catch{
+        if(active){setSaved(local);setSyncStatus("Synchronisation indisponible · données locales conservées");}
+      }finally{if(active)setHistoryReady(true);}
+    };
+    void sync();
+    return()=>{active=false;};
+  },[]);
   useEffect(()=>{if(historyReady)localStorage.setItem(COMBO_HISTORY_KEY,JSON.stringify(saved));},[saved,historyReady]);
   const [legs,setLegs]=useState("2"),[mode,setMode]=useState("prudent");
   const prepared=useMemo(()=>prepare(items,bookmakerOdds),[items,bookmakerOdds]);
@@ -128,7 +150,7 @@ export function CombinationLab({items,bookmakerOdds=[],results=[]}:{items:Item[]
   const targets=useMemo(()=>[10,20,30].map(target=>({target,result:targetCombo(prepared,target)})),[prepared]);
   const withOdds=prepared.filter(x=>x.quote).length;
   const toStored=(combo:Combo,title:string):StoredCombo=>({id:combo.items.map(x=>x.event.id+":"+x.pick.market+":"+x.pick.selection).join("|")+"|"+title, title, createdAt:new Date().toISOString(), items:combo.items.map(x=>({event:x.event,pick:x.pick,confidence:x.prediction.confidence,quote:x.quote})),probability:combo.probability,odds:combo.odds});
-  const saveDisplayed=()=>{const candidates=[...normalCombos.map((x,i)=>toStored(x,"Standard "+(i+1))),...targets.flatMap(({target,result})=>result?[toStored(result,"Objectif "+target)]:[]),...combos.map((x,i)=>toStored(x,"Simulation "+(i+1)))];setSaved(previous=>{const known=new Set(previous.map(x=>x.id));const fresh=candidates.filter(x=>!known.has(x.id));return [...fresh,...previous].slice(0,300);});};
+  const saveDisplayed=async()=>{const candidates=[...normalCombos.map((x,i)=>toStored(x,"Standard "+(i+1))),...targets.flatMap(({target,result})=>result?[toStored(result,"Objectif "+target)]:[]),...combos.map((x,i)=>toStored(x,"Simulation "+(i+1)))];setSaved(previous=>{const known=new Set(previous.map(x=>x.id));const fresh=candidates.filter(x=>!known.has(x.id));return [...fresh,...previous].slice(0,300);});try{const response=await fetch("/api/combination-history",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({items:candidates})});if(!response.ok)throw new Error("sync");setSyncStatus("Combinés enregistrés et synchronisés");}catch{setSyncStatus("Enregistrés localement · synchronisation à réessayer");}};
   const statusOf=(combo:StoredCombo)=>{const settled=combo.items.map(leg=>{const event=results.find(x=>x.id===leg.event.id);return event?.status==="postponed"?"void":event?.status==="finished"?settle(event,leg.pick):"pending";});if(settled.includes("loss"))return "Perdu";if(settled.includes("pending"))return "En attente";if(settled.includes("void"))return "Annulé";return "Gagné";};
   const distinctEvents=new Set(prepared.map(x=>x.event.id)).size;
   return <div className="stack">
@@ -145,7 +167,7 @@ export function CombinationLab({items,bookmakerOdds=[],results=[]}:{items:Item[]
       <label>Profil <select value={mode} onChange={e=>setMode(e.target.value)}><option value="prudent">Prudent · probabilités élevées</option><option value="equilibre">Équilibré · autour de 65 % par sélection</option><option value="risque">Cote plus élevée · plus spéculatif</option></select></label>
     </div><p className="muted">{combos.length} simulations affichées · {prepared.length} sélections candidates</p></section>
     {combos.length?combos.map((combo,i)=><ComboCard key={combo.items.map(x=>x.event.id+x.pick.market).join("|")} combo={combo} title={"Simulation "+(i+1)}/>):<div className="empty"><h3>Pas assez de rencontres</h3><p>Il faut au moins {legs} matchs distincts avec des pronostics.</p></div>}
-    <section className="panel combo-history-panel"><div className="section-title"><h2>Historique des combinés créés</h2><span className="pill">{saved.length} enregistrés</span></div><p className="muted">Enregistre les propositions affichées pour les retrouver lors de tes prochaines visites, même après actualisation.</p><button type="button" className="button button-primary" onClick={saveDisplayed}>Enregistrer les combinés affichés</button>{saved.length?saved.map(combo=><article className="combo-history-entry" key={combo.id}><div className="combo-history-head"><strong>{combo.title}</strong><span className="pill">{statusOf(combo)}</span></div><small className="muted">Créé le {new Date(combo.createdAt).toLocaleString("fr-FR",{timeZone:"Africa/Porto-Novo"})}</small>{combo.items.map(leg=><div className="combo-history-leg" key={leg.event.id}><strong>{leg.event.home} — {leg.event.away}</strong><span>{leg.pick.label} · {percent(leg.pick.probability)}</span></div>)}<div className="combo-history-total"><span>{combo.items.length} matchs · probabilité indicative {percent(combo.probability)}</span><strong>{combo.odds?combo.odds.toFixed(2):"Cote indisponible"}</strong></div><button type="button" className="text-button" onClick={()=>setSaved(old=>old.filter(x=>x.id!==combo.id))}>Supprimer de l’historique</button></article>):<div className="empty"><h3>Aucun combiné enregistré</h3><p>Appuie sur « Enregistrer les combinés affichés » pour conserver tes propositions et suivre leurs résultats.</p></div>}</section>
+    <section className="panel combo-history-panel"><div className="section-title"><h2>Historique des combinés créés</h2><span className="pill">{saved.length} enregistrés</span></div><p className="muted">Tes combinés sont conservés dans ton compte MONEY et accessibles depuis tes autres appareils.</p><p className="muted" role="status">{syncStatus}</p><button type="button" className="button button-primary" onClick={saveDisplayed}>Enregistrer et synchroniser les combinés affichés</button>{saved.length?saved.map(combo=><article className="combo-history-entry" key={combo.id}><div className="combo-history-head"><strong>{combo.title}</strong><span className="pill">{statusOf(combo)}</span></div><small className="muted">Créé le {new Date(combo.createdAt).toLocaleString("fr-FR",{timeZone:"Africa/Porto-Novo"})}</small>{combo.items.map(leg=><div className="combo-history-leg" key={leg.event.id}><strong>{leg.event.home} — {leg.event.away}</strong><span>{leg.pick.label} · {percent(leg.pick.probability)}</span></div>)}<div className="combo-history-total"><span>{combo.items.length} matchs · probabilité indicative {percent(combo.probability)}</span><strong>{combo.odds?combo.odds.toFixed(2):"Cote indisponible"}</strong></div><button type="button" className="text-button" onClick={async()=>{setSaved(old=>old.filter(x=>x.id!==combo.id));try{await fetch("/api/combination-history",{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:combo.id})});setSyncStatus("Suppression synchronisée");}catch{setSyncStatus("Suppression locale · synchronisation à réessayer");}}}>Supprimer de l’historique</button></article>):<div className="empty"><h3>Aucun combiné enregistré</h3><p>Appuie sur « Enregistrer les combinés affichés » pour conserver tes propositions et suivre leurs résultats.</p></div>}</section>
     <p className="notice">Les probabilités combinées sont le produit des probabilités individuelles et supposent l’indépendance des rencontres. Elles ne sont pas calibrées comme des probabilités de gain garanties. Les cotes évoluent et peuvent être absentes. MONEY ne place aucun pari.</p>
   </div>;
 }
