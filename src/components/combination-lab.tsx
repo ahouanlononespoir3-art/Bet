@@ -11,6 +11,7 @@ type PreparedItem = Item & {pick:Pick; quote?:BookmakerOdd};
 type Combo = {items:PreparedItem[]; probability:number; odds:number|null; score:number};
 
 const clean=(value:string)=>value.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+function stableComboId(value:string){let a=2166136261,b=2246822519;for(let i=0;i<value.length;i++){const n=value.charCodeAt(i);a=Math.imul(a^n,16777619);b=Math.imul(b^n,3266489917);}return "combo-"+(a>>>0).toString(16).padStart(8,"0")+(b>>>0).toString(16).padStart(8,"0");}
 
 function quoteFor(event:MoneyEvent,pick:Pick,odds:BookmakerOdd[]) {
   const active=odds.filter(o=>o.eventId===event.id&&!/suspend|closed|inactive/i.test(o.status)&&Number.isFinite(o.odds)&&o.odds>1);
@@ -149,7 +150,7 @@ export function CombinationLab({items,bookmakerOdds=[],results=[]}:{items:Item[]
   const combos=useMemo(()=>build(prepared,Number(legs),mode,12),[prepared,legs,mode]);
   const targets=useMemo(()=>[10,20,30].map(target=>({target,result:targetCombo(prepared,target)})),[prepared]);
   const withOdds=prepared.filter(x=>x.quote).length;
-  const toStored=(combo:Combo,title:string):StoredCombo=>({id:combo.items.map(x=>x.event.id+":"+x.pick.market+":"+x.pick.selection).join("|")+"|"+title, title, createdAt:new Date().toISOString(), items:combo.items.map(x=>({event:x.event,pick:x.pick,confidence:x.prediction.confidence,quote:x.quote})),probability:combo.probability,odds:combo.odds});
+  const toStored=(combo:Combo,title:string):StoredCombo=>({id:stableComboId(combo.items.map(x=>x.event.id+":"+x.pick.market+":"+x.pick.selection).join("|")+"|"+title), title, createdAt:new Date().toISOString(), items:combo.items.map(x=>({event:x.event,pick:x.pick,confidence:x.prediction.confidence,quote:x.quote})),probability:combo.probability,odds:combo.odds});
   const saveDisplayed=async()=>{const candidates=[...normalCombos.map((x,i)=>toStored(x,"Standard "+(i+1))),...targets.flatMap(({target,result})=>result?[toStored(result,"Objectif "+target)]:[]),...combos.map((x,i)=>toStored(x,"Simulation "+(i+1)))];setSaved(previous=>{const known=new Set(previous.map(x=>x.id));const fresh=candidates.filter(x=>!known.has(x.id));return [...fresh,...previous].slice(0,300);});try{const response=await fetch("/api/combination-history",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({items:candidates})});if(!response.ok)throw new Error("sync");setSyncStatus("Combinés enregistrés et synchronisés");}catch{setSyncStatus("Enregistrés localement · synchronisation à réessayer");}};
   const statusOf=(combo:StoredCombo)=>{const settled=combo.items.map(leg=>{const event=results.find(x=>x.id===leg.event.id);return event?.status==="postponed"?"void":event?.status==="finished"?settle(event,leg.pick):"pending";});if(settled.includes("loss"))return "Perdu";if(settled.includes("pending"))return "En attente";if(settled.includes("void"))return "Annulé";return "Gagné";};
   const distinctEvents=new Set(prepared.map(x=>x.event.id)).size;
