@@ -21,17 +21,17 @@ function loadLogo(team: string, competition: string, sport: string) {
   pending.set(key, request);
   return request;
 }
-export function TeamLogo({ team, competition = "", sport = "football", size = 42, logoUrl }: { team: string; competition?: string; sport?: string; size?: number; logoUrl?: string }) {
+export function TeamLogo({ team, competition = "", sport = "football", size = 42, logoUrl, lookup = false }: { team: string; competition?: string; sport?: string; size?: number; logoUrl?: string; lookup?: boolean }) {
   const [logo, setLogo] = useState<LogoResult | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let active = true;
     setFailed(false);
     setLogo(null);
-    if (logoUrl) return () => { active = false; };
+    if (logoUrl || !lookup) return () => { active = false; };
     void loadLogo(team, competition, sport).then(result => { if (active) setLogo(result); });
     return () => { active = false; };
-  }, [team, competition, sport, logoUrl]);
+  }, [team, competition, sport, logoUrl, lookup]);
   const initials = team.trim().split(/\s+/).slice(0, 2).map(part => part[0] ?? "").join("").toUpperCase() || "—";
   return <span className="team-logo" style={{ width: size, height: size }} role="img" aria-label={`Logo de ${team}`} title={team}>
     {(logoUrl || logo?.url) && !failed ? <img src={logoUrl || logo?.url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} /> : <span>{initials}</span>}

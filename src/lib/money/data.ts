@@ -11,7 +11,7 @@ function beninDayStart(now: Date) {
   return new Date(`${values.year}-${values.month}-${values.day}T00:00:00+01:00`);
 }
 
-export function upcoming(days = 2, now = new Date()): {event:MoneyEvent; prediction:Prediction}[] {
+export function upcoming(days = 2, now = new Date(), calculateMissing = true): {event:MoneyEvent; prediction:Prediction}[] {
   const saved = new Map(data.forecasts.map(p => [p.eventId, p]));
   const start = beninDayStart(now).getTime();
   const end = start + Math.max(1, days) * 86400000;
@@ -20,9 +20,13 @@ export function upcoming(days = 2, now = new Date()): {event:MoneyEvent; predict
     .sort((a,b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
     .map(event => ({
       event,
-      prediction: saved.get(event.id) ?? analyze(
+      prediction: saved.get(event.id) ?? (calculateMissing ? analyze(
         event, data.events, [], now, learnedWeights(data.events, data.forecasts, event.sport, now)
-      ),
+      ) : {
+        eventId: event.id, generatedAt: now.toISOString(), picks: [], confidence: 0,
+        sample: 0, agreement: null, votes: [],
+        explanation: "Analyse non calculée dans le calendrier afin d'accélérer son affichage.",
+      }),
     }));
 }
 

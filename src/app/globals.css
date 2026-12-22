@@ -649,3 +649,8 @@ html[data-density="compact"] .stack{gap:10px}
   .analysis-event-link .list-teams strong{font-size:11px}
   .analysis-odds-badge{font-size:9px;padding:3px 6px}
 }
+
+/* Progressive rendering controls: keep long mobile lists light. */
+.analysis-load-more,.calendar-load-more{display:flex;justify-content:center;margin:18px 0 26px}
+.analysis-load-more button,.calendar-load-more button{border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--accent);font:inherit;font-weight:700;padding:11px 18px;min-height:44px}
+.analysis-load-more button:active,.calendar-load-more button:active{transform:translateY(1px)}

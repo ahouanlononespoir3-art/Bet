@@ -51,13 +51,13 @@ export default async function Match({params}:{params:Promise<{id:string}>}) {
     <div className="match-detail-heading"><Heading kicker={sports[e.sport].name+" · "+e.competitionName} title="Fiche du match" description={formatDate(e)}/><FavoriteButton id={e.id}/></div>
 
     <section className="match-score-card">
-      <div className="match-team"><TeamLogo team={e.home} competition={e.competitionName} sport={e.sport} size={68} logoUrl={e.homeLogo}/><strong>{e.home}</strong></div>
+      <div className="match-team"><TeamLogo team={e.home} competition={e.competitionName} sport={e.sport} size={68} logoUrl={e.homeLogo} lookup={true}/><strong>{e.home}</strong></div>
       <div className="match-score-center">
         <div className="match-score">{finished?e.score?.join(" – "):"VS"}</div>
         <span className="match-fulltime">{scoreStatus}</span>
         <span className="match-competition">{e.competitionName}</span>
       </div>
-      <div className="match-team"><TeamLogo team={e.away} competition={e.competitionName} sport={e.sport} size={68} logoUrl={e.awayLogo}/><strong>{e.away}</strong></div>
+      <div className="match-team"><TeamLogo team={e.away} competition={e.competitionName} sport={e.sport} size={68} logoUrl={e.awayLogo} lookup={true}/><strong>{e.away}</strong></div>
     </section>
 
     <section className="best-prediction-card">
