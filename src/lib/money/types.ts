@@ -1,5 +1,5 @@
 export type Sport = "football" | "basketball" | "tennis" | "baseball" | "hockey" | "american-football" | "australian-football" | "rugby" | "volleyball" | "table-tennis" | "handball" | "mma";
-export type EventStatus = "scheduled" | "finished" | "postponed";
+export type EventStatus = "scheduled" | "live" | "finished" | "postponed";
 export type MoneyEvent = {
   id: string; sport: Sport; competition: string; competitionName: string;
   home: string; away: string; homeLogo?: string; awayLogo?: string; startsAt: string; timeKnown: boolean;
