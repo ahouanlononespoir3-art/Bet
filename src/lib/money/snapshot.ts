@@ -42,7 +42,7 @@ export function validateFreshSnapshot(value: unknown): asserts value is {
     const kickoff = typeof event.startsAt === "string" ? Date.parse(event.startsAt) : Number.NaN;
     if (!event.id || !event.sport || !event.competition || !event.home || !event.away ||
         event.home === event.away || !Number.isFinite(kickoff) ||
-        !["scheduled","finished","postponed"].includes(String(event.status)) ||
+        !["scheduled","live","finished","postponed"].includes(String(event.status)) ||
         !Array.isArray(event.sources)) {
       throw new Error(`Rencontre mal formée à l'index ${index}; ancien instantané conservé.`);
     }
