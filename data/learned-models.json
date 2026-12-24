@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "trainedAt": null,
+  "policy": "chronological-holdout; challenger blended at 15% only after a minimum 2% Brier improvement over smoothed frequency baseline",
+  "models": {},
+  "summary": {
+    "sportsEvaluated": 0,
+    "approvedChallengers": 0,
+    "note": "No trained candidate yet; MONEY continues with its incumbent model."
+  }
+}

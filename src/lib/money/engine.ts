@@ -1,5 +1,6 @@
 import type { MoneyEvent, Pick, Prediction, Vote } from "./types";
 import { sports } from "./types";
+import learnedRegistry from "../../../data/learned-models.json";
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 function poisson(lambda: number, max = 16) {
@@ -8,6 +9,45 @@ function poisson(lambda: number, max = 16) {
   return p;
 }
 function sigmoid(x: number) { return 1/(1+Math.exp(-x)); }
+
+type LearnedNetwork = { w1:number[][]; b1:number[]; w2:number[][]; b2:number[] };
+type LearnedEntry = { status?:string; network?:LearnedNetwork|null; architecture?:{inputSize:number}; validationBrier?:number; baselineBrier?:number; observations?:number };
+const learnedModels = (learnedRegistry as {models?:Record<string,LearnedEntry>}).models ?? {};
+function neuralProbabilities(event:MoneyEvent, past:MoneyEvent[]): number[] | null {
+  const entry=learnedModels[event.sport+":result"];
+  const net=entry?.network;
+  if(entry?.status!=="challenger-approved" || !net || entry.observations===undefined ||
+     entry.observations<200 || !Number.isFinite(entry.validationBrier) ||
+     !Number.isFinite(entry.baselineBrier) || (entry.validationBrier as number)>=(entry.baselineBrier as number)*.98) return null;
+  const stats=(team:string) => {
+    const rows=past.filter(e=>e.home===team||e.away===team).slice(0,12);
+    if(!rows.length) return [0.5,0,0,0];
+    let pts=0,gf=0,ga=0;
+    for(const e of rows) {
+      const home=e.home===team, own=e.score![home?0:1], opp=e.score![home?1:0];
+      gf+=own; ga+=opp; pts+=own===opp?1:own>opp?3:0;
+    }
+    return [pts/(rows.length*3),gf/rows.length/4,ga/rows.length/4,Math.min(rows.length,12)/12];
+  };
+  const hs=stats(event.home), aw=stats(event.away);
+  const h2h=past.filter(e=>new Set([e.home,e.away]).size===2 && e.home!==e.away &&
+    ((e.home===event.home&&e.away===event.away)||(e.home===event.away&&e.away===event.home))).slice(0,8);
+  const h2hHome:number[]=h2h.map(e=> {
+    const winner=e.score![0]>e.score![1]?"home":e.score![0]<e.score![1]?"away":"draw";
+    return winner==="draw"?.5:((winner==="home"&&e.home===event.home)||(winner==="away"&&e.away===event.home)?1:0);
+  });
+  const x=[...hs,...aw,hs[0]-aw[0],hs[1]-aw[2],aw[1]-hs[2],
+    h2hHome.length?h2hHome.reduce((a,b)=>a+b,0)/h2hHome.length:.5,
+    Math.min(h2h.length,8)/8,Math.min(past.length,100)/100];
+  if(x.length!==entry.architecture?.inputSize || net.w1.some(row=>row.length!==x.length) ||
+     net.w2.length!==(sports[event.sport].draw?3:2) || net.b2.length!==(sports[event.sport].draw?3:2)) return null;
+  const hidden=net.w1.map((row,i)=>Math.tanh(row.reduce((s,w,j)=>s+w*x[j],net.b1[i]??0)));
+  const logits=net.w2.map((row,i)=>row.reduce((s,w,j)=>s+w*hidden[j],net.b2[i]??0));
+  const max=Math.max(...logits), ex=logits.map(v=>Math.exp(Math.max(-40,Math.min(40,v-max))));
+  const sum=ex.reduce((a,b)=>a+b,0);
+  return sum>0?ex.map(v=>v/sum):null;
+}
+
 
 // Sport-specific priors: Elo home advantage and form/Elo blend are deliberately
 // different by sport. Tennis and table tennis use neutral-court Elo by default.
@@ -112,6 +152,18 @@ export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] 
   a = sports[event.sport].draw ? 1 - h - d : 1 - h;
   over = .5 + (over - .5) * evidence;
   btts = .5 + (btts - .5) * evidence;
+  // Neural challenger runs only after the offline chronological holdout gate passes.
+  // It is blended conservatively with the incumbent; it never replaces the incumbent on its own.
+  const neural = neuralProbabilities(event,past);
+  if(neural) {
+    const neuralDraw = sports[event.sport].draw ? neural[1] : 0;
+    const neuralHome = neural[0];
+    h = h*.85 + neuralHome*.15;
+    if(sports[event.sport].draw) d = d*.85 + neuralDraw*.15;
+    a = sports[event.sport].draw ? 1-h-d : 1-h;
+    // Keep the challenger visible in the model vote audit trail.
+    modelVotes.push({source:"Neural challenger",selection:modelSelection(neuralHome,neuralDraw),weight:.15});
+  }
   // Temperature scaling calibrates the complete outcome distribution without changing its ordering.
   if (calibration.observations >= 60 && Number.isFinite(calibration.temperature) && calibration.temperature > 0) {
     const raw = sports[event.sport].draw ? [h,d,a] : [h,a];

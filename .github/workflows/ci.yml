@@ -40,4 +40,6 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install -r backend/requirements.txt pytest
       - run: python -m compileall -q backend scripts
+      - name: Tester le pipeline réel d’apprentissage neural
+        run: python scripts/train_models.py
       - run: python -m pytest -q backend/tests scripts/test_api_sports.py scripts/test_external_tips.py scripts/test_authorised_site_tips.py scripts/test_public_site_sources.py scripts/test_one_xbet_feed.py

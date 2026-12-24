@@ -1,0 +1,51 @@
+name: Apprentissage autonome MONEY
+on:
+  schedule:
+    - cron: "43 */6 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: money-autonomous-training
+  cancel-in-progress: false
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Vérifier les données historiques
+        run: |
+          python - <<'PY'
+          import json
+          d=json.load(open("data/snapshot.json", encoding="utf-8"))
+          assert isinstance(d.get("events"), list) and d["events"], "Aucun historique de rencontres disponible"
+          print("Événements:", len(d["events"]), "| terminés:", sum(x.get("status")=="finished" and x.get("score") for x in d["events"]))
+          PY
+      - name: Entraîner et comparer les réseaux neuronaux par sport
+        run: python scripts/train_models.py
+      - name: Archiver le registre des modèles
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/learned-models.json
+          if git diff --cached --quiet; then
+            echo "Registre inchangé."
+          else
+            git commit -m "ml: actualisation des modèles candidats [skip ci]"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
+      - name: Publier le rapport d'apprentissage
+        uses: actions/upload-artifact@v4
+        with:
+          name: money-autonomous-model-registry
+          path: data/learned-models.json
+          if-no-files-found: error
+          retention-days: 90
