@@ -105,3 +105,15 @@ Cette brique est une fondation réutilisable, pas encore le collecteur complet. 
 Transférer le secret `API_FOOTBALL_KEY` dans les secrets Edge Functions via le tableau de bord Supabase, puis exécuter un test HTTP contrôlé sur une requête API-Sports à faible coût. Ensuite, porter les appels API-Sports du collecteur en TypeScript/Deno pour utiliser cette fonction avant chaque appel réseau, puis écrire le cache partagé. Il faudra ensuite porter les autres sources, le rapprochement des rencontres, la fusion et le moteur de prévision, puis connecter la lecture du site à Supabase. Ne programmer le Cron qu'après ces validations.
 
 **Conclusion :** Supabase dispose désormais d'un registre atomique de quota et d'un cache journalier protégés, ainsi que d'une Edge Function de service pour les utiliser. Le remplacement complet du collecteur et des workflows n'est pas encore réalisé. La CI reste sur GitHub Actions et l'entraînement Python reste sur un runner adapté.
+
+
+### Stockage canonique transitoire du snapshot
+
+Une table `public.money_snapshot_state` a été créée dans Supabase pour permettre une transition sans casser immédiatement le contrat JSON de l'application :
+
+- Une seule ligne (`singleton = 1`) contient le snapshot complet validé.
+- Le payload doit être un objet JSON ; `schema_version` versionne son contrat.
+- RLS est activé ; `anon` et `authenticated` n'ont aucun privilège SQL, seul `service_role` peut lire/écrire.
+- La table est vide à ce stade : aucun snapshot existant n'a été déplacé et le site continue de lire `data/snapshot.json`.
+
+Cette étape évite de forcer prématurément un mapping des nombreuses propriétés du snapshot vers les tables relationnelles existantes. Elle ne constitue pas encore une bascule de production.
