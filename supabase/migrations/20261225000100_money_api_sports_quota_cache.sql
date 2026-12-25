@@ -44,7 +44,7 @@ begin
   insert into money_internal.api_sports_daily_quota as q
     (quota_date, api_host, requests_used, daily_limit)
   values (v_date, lower(trim(p_api_host)), 0, v_limit)
-  on conflict (quota_date, api_host) do update
+  on conflict on constraint api_sports_daily_quota_pkey do update
     set daily_limit = least(q.daily_limit, excluded.daily_limit), updated_at = now();
   select q.requests_used, q.daily_limit into v_used, v_limit
   from money_internal.api_sports_daily_quota q
