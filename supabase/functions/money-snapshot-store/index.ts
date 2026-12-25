@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
-const MAX_BODY_BYTES = 8 * 1024 * 1024;
+const MAX_COMPRESSED_BYTES = 8 * 1024 * 1024;
+const MAX_DECOMPRESSED_BYTES = 64 * 1024 * 1024;
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
@@ -32,18 +33,33 @@ Deno.serve(async (req: Request) => {
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!supabaseUrl || !serviceKey) return json({ error: "server_configuration_missing" }, 500);
-
-  const authorization = req.headers.get("authorization") ?? "";
-  if (authorization !== `Bearer ${serviceKey}`) return json({ error: "unauthorized" }, 401);
+  if ((req.headers.get("authorization") ?? "") !== `Bearer ${serviceKey}`) {
+    return json({ error: "unauthorized" }, 401);
+  }
 
   const declaredLength = Number(req.headers.get("content-length") ?? "0");
-  if (declaredLength > MAX_BODY_BYTES) return json({ error: "payload_too_large" }, 413);
+  if (declaredLength > MAX_COMPRESSED_BYTES) return json({ error: "payload_too_large_compressed" }, 413);
+
+  let raw: Uint8Array;
+  try {
+    if (!req.body) return json({ error: "empty_body" }, 400);
+    const encoding = (req.headers.get("content-encoding") ?? "identity").toLowerCase();
+    const stream = encoding === "gzip"
+      ? req.body.pipeThrough(new DecompressionStream("gzip"))
+      : encoding === "identity"
+        ? req.body
+        : null;
+    if (!stream) return json({ error: "unsupported_content_encoding" }, 415);
+    raw = new Uint8Array(await new Response(stream).arrayBuffer());
+    if (raw.byteLength > MAX_DECOMPRESSED_BYTES) return json({ error: "payload_too_large_decompressed" }, 413);
+  } catch (error) {
+    console.error("snapshot body decoding failed", error);
+    return json({ error: "invalid_compressed_body" }, 400);
+  }
 
   let body: unknown;
   try {
-    const raw = await req.text();
-    if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) return json({ error: "payload_too_large" }, 413);
-    body = JSON.parse(raw);
+    body = JSON.parse(new TextDecoder().decode(raw));
   } catch {
     return json({ error: "invalid_json" }, 400);
   }
@@ -84,5 +100,8 @@ Deno.serve(async (req: Request) => {
     generatedAt: snapshot.updatedAt,
     eventCount: (snapshot.events as unknown[]).length,
     forecastCount: (snapshot.forecasts as unknown[]).length,
+    providerCount: (snapshot.providers as unknown[]).length,
+    compressed: (req.headers.get("content-encoding") ?? "identity").toLowerCase() === "gzip",
+    payloadBytes: raw.byteLength,
   });
 });
