@@ -76,4 +76,31 @@ Le projet possède déjà des tables métier : `fixtures`, `predictions`, `exter
 - [ ] Entraînement autonome migré vers un calcul compatible.
 - [ ] Workflows de collecte et d'entraînement désactivés après validation.
 
-**Conclusion :** Supabase est prêt côté extensions de planification, mais le remplacement applicatif n'est pas encore prêt. La priorité est le portage de la collecte et la bascule de la lecture des données ; la CI reste sur GitHub Actions et l'entraînement Python reste sur un runner adapté.
+
+## Mise en place technique — 25 décembre 2026
+
+Depuis l'audit initial, une première brique de migration a été ajoutée au projet Supabase et versionnée dans le dépôt :
+
+- Schéma interne `money_internal`, non accessible à `anon` et `authenticated`.
+- Table `api_sports_daily_quota` : compteur par jour UTC et par hôte API-Sports.
+- Table `api_sports_response_cache` : cache JSON par jour et clé SHA-256 de requête.
+- Fonction de réservation transactionnelle avec verrou consultatif : chaque réservation est atomique, la limite est bornée à 95 et vaut 90 par défaut ; la limite ne peut pas être augmentée en cours de journée.
+- Fonctions SQL de cache et RPC dans le schéma public, exécutables uniquement par `service_role`.
+- Edge Function `money-api-sports-quota` déployée avec JWT obligatoire et contrôle supplémentaire du jeton service-role. Actions disponibles : `reserve`, `cache_get`, `cache_put`. Elle ne collecte pas encore de flux sportifs.
+
+Les migrations correspondantes sont versionnées dans `supabase/migrations/`. Un test transactionnel vérifie les deux réservations permises, le refus de la troisième, et le cycle d'écriture/lecture du cache ; le rollback empêche de conserver des données de test.
+
+Vérifications exécutées sur le projet :
+- Réservation de quota et cache testés par assertions SQL.
+- Aucune donnée de test persistante après le test.
+- `anon` et `authenticated` : aucun accès au schéma interne.
+- `service_role` : accès au schéma interne.
+- Edge Function listée en état `ACTIVE`, avec `verify_jwt=true`.
+
+Cette brique est une fondation réutilisable, pas encore le collecteur complet. L'Edge Function n'a pas été appelée depuis un client de test authentifié dans cette session ; son déploiement et sa présence sont vérifiés, mais un test HTTP de bout en bout reste à faire avant intégration dans le collecteur.
+
+### Étape suivante
+
+Porter les appels API-Sports du collecteur en TypeScript/Deno pour utiliser cette fonction avant chaque appel réseau, puis écrire le cache partagé. Il faudra ensuite porter les autres sources, le rapprochement des rencontres, la fusion et le moteur de prévision, puis connecter la lecture du site à Supabase. Ne programmer le Cron qu'après ces validations.
+
+**Conclusion :** Supabase dispose désormais d'un registre atomique de quota et d'un cache journalier protégés, ainsi que d'une Edge Function de service pour les utiliser. Le remplacement complet du collecteur et des workflows n'est pas encore réalisé. La CI reste sur GitHub Actions et l'entraînement Python reste sur un runner adapté.
