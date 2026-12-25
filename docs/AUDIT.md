@@ -58,6 +58,14 @@ Les risques dominants sont la qualité et la traçabilité des résultats régl�
 - **Impact :** exposition durable de données potentiellement soumises à conditions, historique Git lourd, concurrence de collecteurs, difficulté de purge et risque de dépassement de quotas.
 - **Solution :** retirer les caches de réponse du dépôt, utiliser un stockage partagé avec TTL et verrouillage atomique, conserver uniquement des métriques non sensibles, appliquer des budgets par fournisseur et par clé, et auditer l'historique Git pour détecter tout secret. Les secrets restent exclusivement dans les variables d'environnement Vercel/GitHub.
 
+
+### C-05 — Une clé API réelle était inscrite dans le fichier d'exemple suivi par Git
+- **Preuves :** `.env.example`, variable `API_FOOTBALL_KEY` (fichier suivi et accessible dans l'historique du dépôt).
+- **Constat :** la variable d'exemple contenait une valeur non vide au lieu d'un placeholder. La valeur n'est pas reproduite dans ce rapport.
+- **Impact :** la clé doit être considérée comme compromise, même si le dépôt est privé ; les anciens commits peuvent encore contenir la valeur.
+- **Solution :** retirer la valeur du fichier courant, révoquer/renouveler la clé auprès du fournisseur, mettre à jour les secrets GitHub Actions et les variables Vercel, auditer les journaux d'usage et coordonner une purge de l'historique Git si nécessaire. Une simple suppression dans le dernier commit ne révoque pas la clé.
+- **État :** PR #83 créée pour vider `API_FOOTBALL_KEY` dans `.env.example`. La rotation de la clé et la purge de l'historique restent à faire.
+
 ## Majeur (P1)
 
 ### M-01 — Le moteur multi-sport n'est pas réellement un ensemble de moteurs spécialisés
