@@ -86,7 +86,8 @@ Depuis l'audit initial, une première brique de migration a été ajoutée au pr
 - Table `api_sports_response_cache` : cache JSON par jour et clé SHA-256 de requête.
 - Fonction de réservation transactionnelle avec verrou consultatif : chaque réservation est atomique, la limite est bornée à 95 et vaut 90 par défaut ; la limite ne peut pas être augmentée en cours de journée.
 - Fonctions SQL de cache et RPC dans le schéma public, exécutables uniquement par `service_role`.
-- Edge Function `money-api-sports-quota` déployée avec JWT obligatoire et contrôle supplémentaire du jeton service-role. Actions disponibles : `reserve`, `cache_get`, `cache_put`. Elle ne collecte pas encore de flux sportifs.
+- Edge Function `money-api-sports-quota` déployée avec JWT obligatoire et contrôle supplémentaire du jeton service-role. Actions disponibles : `reserve`, `cache_get`, `cache_put`.
+- Edge Function `money-api-sports-fetch` déployée : elle n'accepte que les hôtes API-Sports autorisés, calcule une clé SHA-256 de l'URL, consulte le cache avant tout appel, réserve le quota atomiquement avant le réseau, envoie la clé dans l'en-tête et enregistre la réponse JSON. Limite de réponse mise en cache : 1 Mo. Elle attend le secret `API_FOOTBALL_KEY` dans les secrets Edge Functions.
 
 Les migrations correspondantes sont versionnées dans `supabase/migrations/` avec les versions exactes enregistrées dans l'historique Supabase : `20261225212921`, `20261225212944` et `20261225213014`. Un test transactionnel vérifie les deux réservations permises, le refus de la troisième, et le cycle d'écriture/lecture du cache ; le rollback empêche de conserver des données de test.
 
@@ -95,12 +96,12 @@ Vérifications exécutées sur le projet :
 - Aucune donnée de test persistante après le test.
 - `anon` et `authenticated` : aucun accès au schéma interne.
 - `service_role` : accès au schéma interne.
-- Edge Function listée en état `ACTIVE`, avec `verify_jwt=true`.
+- Les deux Edge Functions sont listées en état `ACTIVE`, avec `verify_jwt=true`.
 
-Cette brique est une fondation réutilisable, pas encore le collecteur complet. L'Edge Function n'a pas été appelée depuis un client de test authentifié dans cette session ; son déploiement et sa présence sont vérifiés, mais un test HTTP de bout en bout reste à faire avant intégration dans le collecteur.
+Cette brique est une fondation réutilisable, pas encore le collecteur complet. Les fonctions ont été déployées et leur présence vérifiée, mais elles n'ont pas encore été appelées en HTTP de bout en bout : le secret `API_FOOTBALL_KEY` n'a pas été transféré au projet Supabase. Aucun appel API-Sports réel n'a donc été effectué par Supabase.
 
 ### Étape suivante
 
-Porter les appels API-Sports du collecteur en TypeScript/Deno pour utiliser cette fonction avant chaque appel réseau, puis écrire le cache partagé. Il faudra ensuite porter les autres sources, le rapprochement des rencontres, la fusion et le moteur de prévision, puis connecter la lecture du site à Supabase. Ne programmer le Cron qu'après ces validations.
+Transférer le secret `API_FOOTBALL_KEY` dans les secrets Edge Functions via le tableau de bord Supabase, puis exécuter un test HTTP contrôlé sur une requête API-Sports à faible coût. Ensuite, porter les appels API-Sports du collecteur en TypeScript/Deno pour utiliser cette fonction avant chaque appel réseau, puis écrire le cache partagé. Il faudra ensuite porter les autres sources, le rapprochement des rencontres, la fusion et le moteur de prévision, puis connecter la lecture du site à Supabase. Ne programmer le Cron qu'après ces validations.
 
 **Conclusion :** Supabase dispose désormais d'un registre atomique de quota et d'un cache journalier protégés, ainsi que d'une Edge Function de service pour les utiliser. Le remplacement complet du collecteur et des workflows n'est pas encore réalisé. La CI reste sur GitHub Actions et l'entraînement Python reste sur un runner adapté.
