@@ -88,7 +88,7 @@ Depuis l'audit initial, une première brique de migration a été ajoutée au pr
 - Fonctions SQL de cache et RPC dans le schéma public, exécutables uniquement par `service_role`.
 - Edge Function `money-api-sports-quota` déployée avec JWT obligatoire et contrôle supplémentaire du jeton service-role. Actions disponibles : `reserve`, `cache_get`, `cache_put`. Elle ne collecte pas encore de flux sportifs.
 
-Les migrations correspondantes sont versionnées dans `supabase/migrations/`. Un test transactionnel vérifie les deux réservations permises, le refus de la troisième, et le cycle d'écriture/lecture du cache ; le rollback empêche de conserver des données de test.
+Les migrations correspondantes sont versionnées dans `supabase/migrations/` avec les versions exactes enregistrées dans l'historique Supabase : `20261225212921`, `20261225212944` et `20261225213014`. Un test transactionnel vérifie les deux réservations permises, le refus de la troisième, et le cycle d'écriture/lecture du cache ; le rollback empêche de conserver des données de test.
 
 Vérifications exécutées sur le projet :
 - Réservation de quota et cache testés par assertions SQL.
