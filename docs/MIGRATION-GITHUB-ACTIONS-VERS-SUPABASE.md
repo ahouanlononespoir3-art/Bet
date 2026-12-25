@@ -117,3 +117,16 @@ Une table `public.money_snapshot_state` a été créée dans Supabase pour perme
 - La table est vide à ce stade : aucun snapshot existant n'a été déplacé et le site continue de lire `data/snapshot.json`.
 
 Cette étape évite de forcer prématurément un mapping des nombreuses propriétés du snapshot vers les tables relationnelles existantes. Elle ne constitue pas encore une bascule de production.
+
+
+### Fonction de réception du snapshot
+
+L'Edge Function `money-snapshot-store` est maintenant déployée (`ACTIVE`, `verify_jwt=true`) et son code est versionné dans `supabase/functions/money-snapshot-store/index.ts`.
+
+- Accepte uniquement les requêtes POST authentifiées avec le jeton service-role exact.
+- Valide le contrat minimal du snapshot : date, listes d'événements/prévisions/sources, identifiants, équipes, horaires et statuts.
+- Refuse les snapshots vides/incomplets et les payloads de plus de 8 Mio.
+- Effectue un upsert idempotent dans la ligne unique `public.money_snapshot_state`.
+- N'expose jamais le contenu du snapshot dans la réponse HTTP ou les logs.
+
+La fonction est déployée mais n'a pas encore été appelée de bout en bout. Aucun snapshot n'a été copié et le site n'utilise pas encore cette table. Le test HTTP réel attend la mise en place d'un appelant de confiance ; ne pas publier le jeton service-role dans le navigateur.
