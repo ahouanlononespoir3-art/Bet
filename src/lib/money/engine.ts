@@ -124,6 +124,14 @@ export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] 
     h=(w1*modelHome+w2*elo*(1-d))/(w1+w2); a=1-d-h;
   }
   const modelSelection=(x:number, draw:number)=>x>=Math.max(draw,1-x-draw)?"home":draw>=1-x-draw?"draw":"away";
+  // Raw distributions from each internal component, before blending and
+  // shrinkage. They are published in the prediction and stored in the
+  // immutable ledger so each model can be evaluated on its own later.
+  const drawSport = sports[event.sport].draw;
+  const modelComponents: {model:string; probabilities:Record<string,number>}[] = [
+    {model:modelName, probabilities: drawSport ? {home:modelHome,draw:d,away:Math.max(0,1-d-modelHome)} : {home:modelHome,away:Math.max(0,1-modelHome)}},
+    {model:"Elo", probabilities: drawSport ? {home:elo*(1-d),draw:d,away:(1-elo)*(1-d)} : {home:elo,away:1-elo}}
+  ];
   const modelVotes: Vote[]=[
     {source:modelName,selection:modelSelection(modelHome,d),weight:weights[modelName]??profile.formWeight},
     {source:"Elo",selection:modelSelection(elo*(1-d),d),weight:weights.Elo??profile.eloWeight}
@@ -158,6 +166,9 @@ export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] 
   if(neural) {
     const neuralDraw = sports[event.sport].draw ? neural[1] : 0;
     const neuralHome = neural[0];
+    modelComponents.push({model:"Neural challenger", probabilities: sports[event.sport].draw
+      ? {home:neuralHome,draw:neuralDraw,away:neural[2]}
+      : {home:neuralHome,away:neural[1]}});
     h = h*.85 + neuralHome*.15;
     if(sports[event.sport].draw) d = d*.85 + neuralDraw*.15;
     a = sports[event.sport].draw ? 1-h-d : 1-h;
@@ -217,6 +228,7 @@ export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] 
   if(calibration.observations >= 60) warnings.push("Probabilités ajustées par calibration chronologique sur "+calibration.observations+" prévisions historiques réglées.");
   return {eventId:event.id,generatedAt:now.toISOString(),picks,outcomes:result,confidence,sample,agreement,votes:valid,
     ...(calibration.observations >= 60 ? {calibration:{method:"temperature-scaling" as const,temperature:calibration.temperature,observations:calibration.observations}} : {}),
+    components:modelComponents,
     dataQuality:sample>=10?"good":sample>=5?"medium":"low",
     warnings,
     explanation:sample<5 ? "Estimation prudente : moins de cinq matchs récents par équipe dans cette compétition. Le modèle réduit volontairement les écarts de probabilité." :

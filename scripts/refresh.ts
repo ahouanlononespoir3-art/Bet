@@ -1,9 +1,22 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { analyze, learnedTemperature, learnedWeights } from "../src/lib/money/engine";
 import type { Snapshot } from "../src/lib/money/types";
 import { mergeEvents, validateFreshSnapshot } from "../src/lib/money/snapshot";
+import { emptyLedger, sealUpcoming, settleLedger, type Ledger } from "../src/lib/money/prediction-ledger";
 const file="data/snapshot.json";
+const ledgerFile="data/prediction-ledger.json";
+function readLedger(): Ledger {
+  if (!existsSync(ledgerFile)) return emptyLedger();
+  const parsed = JSON.parse(readFileSync(ledgerFile,"utf8")) as Ledger;
+  if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.entries)) throw new Error("Registre de prédictions invalide : arrêt avant écriture.");
+  return parsed;
+}
+function writeAtomic(path: string, content: string) {
+  const temporary = path + ".tmp";
+  writeFileSync(temporary, content);
+  renameSync(temporary, path);
+}
 const previous=JSON.parse(readFileSync(file,"utf8")) as Snapshot;
 const python=process.env.PYTHON || (process.platform==="win32" ? "python" : "python3");
 const raw=execFileSync(python,["scripts/collect.py"],{encoding:"utf8",maxBuffer:40*1024*1024,timeout:360000});
@@ -46,7 +59,14 @@ for(const odd of [...(previous.bookmakerOdds??[]),...(fresh.bookmakerOdds??[])])
 const oddsCutoff=now.getTime()-365*86400000;
 const bookmakerOdds=[...oddsMap.values()].filter(odd=>Date.parse(odd.updatedAt)>=oddsCutoff).slice(-250000);
 const output=JSON.stringify({...fresh,events,forecasts:[...saved.values()],externalTips:retainedTips,publicSourceData,bookmakerOdds})+"\n";
-const temporary=file+".tmp";
-writeFileSync(temporary,output);
-renameSync(temporary,file);
+// Immutable prediction ledger: seal forecasts as kickoff approaches and settle
+// entries once the event is explicitly finished. Existing entries are never rewritten.
+const ledgerBefore = readLedger();
+const sealed = sealUpcoming(ledgerBefore, events, [...saved.values()], now, { sealWindowHours: 12 });
+const settled = settleLedger(sealed.ledger, events, now);
+const ledgerAfter = settled.ledger;
+const ledgerChanged = sealed.added > 0 || settled.newlySettled > 0 || settled.voided > 0;
+if (ledgerChanged) writeAtomic(ledgerFile, JSON.stringify(ledgerAfter) + "\n");
+writeAtomic(file, output);
 console.log("Collecte terminée :",events.length,"événements,",saved.size,"prévisions,",retainedTips.length,"pronostics externes,",bookmakerOdds.length,"cotes bookmaker historisées.");
+console.log("Registre immuable :",ledgerAfter.entries.length,"entrées,",sealed.added,"nouvellement scellées,",settled.settled,"réglées,",settled.voided,"annulées.");

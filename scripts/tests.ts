@@ -3,6 +3,10 @@ import { analyze, combinations, learnedTemperature, learnedWeights, settle } fro
 import type { MoneyEvent, Pick, Prediction } from "../src/lib/money/types";
 import { parseCsv } from "../src/lib/money/csv";
 import { mergeEvents, validateFreshSnapshot } from "../src/lib/money/snapshot";
+import {
+  buildEntry, detectDegradation, emptyLedger, ledgerMetrics, ledgerSummary, marketReport,
+  modelReport, sealUpcoming, settleLedger, sportReport, type Ledger, type LedgerEntry,
+} from "../src/lib/money/prediction-ledger";
 const football=(id:string,home:string,away:string,date:string,score?:[number,number]):MoneyEvent=>({
   id,sport:"football",competition:"test",competitionName:"Test",home,away,startsAt:date+"T15:00:00Z",timeKnown:true,
   status:score?"finished":"scheduled",sources:["test"],...(score?{score}:{})
@@ -147,4 +151,123 @@ assert.equal(settle({...basketball,status:"finished",score:[106,100]},awayPlus),
 assert.equal(settle({...basketball,status:"finished",score:[100,106]},homeMinus),"loss","Home -5.5 should lose when away wins.");
 assert.equal(settle({...basketball,status:"finished",score:[100,106]},awayPlus),"win","Away +5.5 should win when away wins.");
 assert.equal(settle({...basketball,status:"finished",score:[104,100]},awayPlus),"win","Away +5.5 should cover when home wins by fewer than 5.5.");
+// ---- Immutable prediction ledger ----
+{
+  const now = new Date("2026-03-01T10:00:00Z");
+  const kickoffSoon = new Date("2026-03-01T18:00:00Z");   // within 12h seal window
+  const kickoffLater = new Date("2026-03-05T18:00:00Z");  // outside seal window
+  const kickoffPast = new Date("2026-03-01T08:00:00Z");
+  const evSoon: MoneyEvent = {...football("ledger-soon","A","B","2026-03-01"), startsAt: kickoffSoon.toISOString(), status:"scheduled"};
+  const evLater: MoneyEvent = {...football("ledger-later","C","D","2026-03-05"), startsAt: kickoffLater.toISOString(), status:"scheduled"};
+  const evPast: MoneyEvent = {...football("ledger-past","E","F","2026-03-01"), startsAt: kickoffPast.toISOString(), status:"scheduled"};
+  const evFinished: MoneyEvent = {...football("ledger-done","G","H","2026-03-01",[2,0]), startsAt: kickoffPast.toISOString()};
+  const pSoon = analyze(evSoon, [...history, evSoon], [], new Date("2026-03-01T09:00:00Z"));
+  const pLater = analyze(evLater, [...history, evLater], [], new Date("2026-03-01T09:00:00Z"));
+  assert(pSoon.components && pSoon.components.length >= 2, "Prediction must publish raw per-model component distributions.");
+  assert.equal(buildEntry(evPast, pSoon, now), null, "A past event must never be sealed.");
+  assert.equal(buildEntry(evFinished, pSoon, now), null, "A finished event must never be sealed.");
+  assert.equal(buildEntry({...evSoon, status:"postponed"}, pSoon, now), null, "A postponed event must never be sealed.");
+  assert.equal(buildEntry(evSoon, {...pSoon, picks: []}, now), null, "A forecast without any pick must not be sealed.");
+
+  const sealed = sealUpcoming(emptyLedger(), [evSoon, evLater, evPast], [pSoon, pLater], now, {sealWindowHours: 12});
+  assert.equal(sealed.added, 1, "Only the event inside the seal window may be sealed.");
+  assert.equal(sealed.ledger.entries.length, 1);
+  const entry = sealed.ledger.entries[0];
+  assert.equal(entry.eventId, "ledger-soon");
+  assert.equal(entry.status, "sealed");
+  assert(entry.outcomes.length >= 2, "Sealed entry must hold the outcome distribution.");
+  assert(Math.abs(entry.outcomes.reduce((sum, x) => sum + x.probability, 0) - 1) < 1e-8);
+  assert(entry.picks.some(pick => pick.isPrimary), "Exactly one primary pick must be flagged.");
+  const primaryCount = entry.picks.filter(pick => pick.isPrimary).length;
+  assert.equal(primaryCount, 1, "The ledger must flag exactly one primary pick.");
+  assert(entry.sealedAt === now.toISOString());
+
+  // Re-sealing must not modify or duplicate an already sealed entry.
+  const pChanged = {...pSoon, outcomes: pSoon.outcomes?.map(o => ({...o, probability: o.probability === 1 ? 1 : 0.5})), confidence: 1, generatedAt: "2026-03-01T17:00:00Z"};
+  const resealed = sealUpcoming(sealed.ledger, [evSoon], [pChanged], new Date("2026-03-01T17:30:00Z"), {sealWindowHours: 12});
+  assert.equal(resealed.added, 0, "An already sealed entry must never be replaced.");
+  assert.deepEqual(resealed.ledger.entries[0], entry, "Sealed prediction content must be byte-for-byte unchanged.");
+  assert.equal(resealed.skippedExisting, 1);
+
+  // Settlement: pending while not finished; win/loss/void once final.
+  const stillPending = settleLedger(sealed.ledger, [evSoon], now);
+  assert.equal(stillPending.newlySettled, 0);
+  assert.equal(stillPending.ledger.entries[0].status, "sealed");
+  const evFinal: MoneyEvent = {...evSoon, status:"finished", score:[2,0]};
+  const done = settleLedger(sealed.ledger, [evFinal], new Date("2026-03-01T20:00:00Z"));
+  assert.equal(done.newlySettled, 1);
+  const settledEntry = done.ledger.entries[0];
+  assert.equal(settledEntry.status, "settled");
+  assert.deepEqual(settledEntry.finalScore, [2,0]);
+  assert.equal(settledEntry.result, "home");
+  assert.deepEqual(settledEntry.outcomes, entry.outcomes, "Settlement must never alter the recorded probabilities.");
+  assert.deepEqual(settledEntry.components, entry.components, "Settlement must never alter the recorded model components.");
+  assert(settledEntry.picks.every(pick => pick.status === "win" || pick.status === "loss" || pick.status === "void"));
+  // Re-settling an already settled entry is a no-op.
+  const again = settleLedger(done.ledger, [evFinal], new Date("2026-03-02T20:00:00Z"));
+  assert.equal(again.newlySettled, 0);
+  assert.deepEqual(again.ledger.entries[0], settledEntry);
+  // A result flip in the feed cannot rewrite the settlement.
+  const flipped = settleLedger(done.ledger, [{...evFinal, score:[0,5]}], new Date("2026-03-03T20:00:00Z"));
+  assert.equal(flipped.ledger.entries[0].result, "home", "A later feed change must not rewrite a settled entry.");
+  // Postponed event voids the entry.
+  const voided = settleLedger(sealed.ledger, [{...evSoon, status:"postponed"}], new Date("2026-03-01T12:00:00Z"));
+  assert.equal(voided.voided, 1);
+  assert.equal(voided.ledger.entries[0].status, "void");
+  assert(voided.ledger.entries[0].picks.every(pick => pick.status === "void"));
+
+  // Metrics: perfect forecast gives Brier 0 and accuracy 1.
+  const perfect: LedgerEntry = {...settledEntry, outcomes:[{selection:"home",probability:1},{selection:"draw",probability:0.000001},{selection:"away",probability:0.000001}], picks:[{market:"result",selection:"home",label:"A",probability:.99,isPrimary:true,status:"win"}], components:[{model:"Perfect",probabilities:{home:1,draw:0.000001,away:0.000001}}]};
+  const perfectMetrics = ledgerMetrics([perfect]);
+  assert(perfectMetrics.brier !== null && perfectMetrics.brier < 1e-9, "A certain correct forecast must have Brier ~0.");
+  assert.equal(perfectMetrics.accuracy, 1);
+  const coin: LedgerEntry = {...settledEntry, outcomes:[{selection:"home",probability:1/3},{selection:"draw",probability:1/3},{selection:"away",probability:1/3}], picks:[{market:"result",selection:"home",label:"A",probability:1/3,isPrimary:true,status:"win"}], components:[{model:"Coin",probabilities:{home:1/3,draw:1/3,away:1/3}}]};
+  const coinMetrics = ledgerMetrics([coin]);
+  assert(Math.abs((coinMetrics.brier ?? 0) - (2/3)) < 1e-9, "Uniform forecast must have Brier 2/3.");
+  // On a single settled sample the Laplace-smoothed outcome frequency is [.5,.25,.25] → Brier 0.375.
+  assert(Math.abs((coinMetrics.baselineBrier ?? 0) - 0.375) < 1e-9, "Baseline Brier must equal the Laplace-smoothed frequency score.");
+  assert.equal(ledgerMetrics([]).brier, null, "No settled entry must give null, not zero.");
+  assert.equal(ledgerMetrics([{...settledEntry, status:"void"}]).brier, null);
+
+  // Model report: each component scored separately; lower Brier ranks first.
+  const twoModels: LedgerEntry = {...settledEntry, outcomes:[{selection:"home",probability:.6},{selection:"away",probability:.4}],
+    components:[{model:"Good",probabilities:{home:.9,away:.1}},{model:"Bad",probabilities:{home:.1,away:.9}}]};
+  const models = modelReport([twoModels]);
+  assert.equal(models.length, 2);
+  assert.equal(models[0].model, "Good", "The better calibrated component must rank first.");
+  assert(models[0].brier! < models[1].brier!);
+  assert.equal(models[0].positive, true);
+  const markets = marketReport([perfect]);
+  assert.equal(markets[0].market, "result");
+  assert.equal(markets[0].wins, 1);
+  assert.equal(markets[0].accuracy, 1);
+  const sportsReport = sportReport([perfect]);
+  assert.equal(sportsReport[0].sport, "football");
+
+  // Degradation: 60 recent entries clearly worse than the preceding ones must flag.
+  const makeEntries = (count: number, startIndex: number, homeProb: number): LedgerEntry[] => Array.from({length: count}, (_, i) => {
+    const day = new Date(Date.UTC(2026, 0, 1 + startIndex + i));
+    const actual = "away";
+    return {...settledEntry, eventId:`deg-${startIndex+i}`, startsAt: day.toISOString(),
+      outcomes:[{selection:"home",probability:homeProb},{selection:"draw",probability:(1-homeProb)/2},{selection:"away",probability:(1-homeProb)/2}],
+      result: actual as "home"|"draw"|"away", components:[{model:"M",probabilities:{home:homeProb,draw:(1-homeProb)/2,away:(1-homeProb)/2}}]};
+  });
+  const stableHistory = makeEntries(120, 0, 0.4);
+  assert.equal(detectDegradation(stableHistory), null, "Stable performance must not be flagged.");
+  const degradedHistory = [...makeEntries(60, 0, 0.9), ...makeEntries(60, 60, 0.95)];
+  // Recent window has home=0.95 but actual is always away -> much worse Brier.
+  const flagged = detectDegradation(degradedHistory);
+  assert(flagged && flagged.detected, "A clearly worse recent window must be flagged as degraded.");
+  assert.equal(detectDegradation(makeEntries(40, 0, 0.5)), null, "Too few entries must never be flagged.");
+  const summary = ledgerSummary({version:1, entries:[perfect, twoModels]});
+  assert.equal(summary.entries, 2);
+  assert.equal(summary.settled, 2);
+  assert(summary.models.length >= 2);
+  assert(summary.markets.length >= 1);
+  assert(summary.sports.length >= 1);
+  const emptySummary = ledgerSummary(emptyLedger());
+  assert.equal(emptySummary.entries, 0);
+  assert.equal(emptySummary.metrics.brier, null);
+  assert.equal(emptySummary.degradation, null);
+}
 console.log("MONEY engine tests passed.");
