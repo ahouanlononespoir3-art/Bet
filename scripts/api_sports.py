@@ -155,7 +155,15 @@ def select_leagues(rows: Any, sport: str) -> list[dict[str, Any]]:
     return (selected or sorted(leagues, key=lambda row: row["name"]))[:2]
 
 
-def normalize_game(game: Any, sport: str) -> dict[str, Any] | None:
+def is_thesportsdb_final_status(status: Any) -> bool:
+    """Only accept an explicit final status from TheSportsDB; elapsed time is not proof."""
+    if not isinstance(status, str):
+        return False
+    normalized = re.sub(r"\s+", " ", status.strip().casefold())
+    return normalized in {"ft", "aot", "final", "finished", "completed", "game finished", "after over time"}
+
+
+def normalize_game(game: Any, sport: str, *, api_nba_v2: bool = False) -> dict[str, Any] | None:
     """Extract a fixture without inventing missing dates, teams, or final scores."""
     if not isinstance(game, dict):
         return None
@@ -211,11 +219,15 @@ def normalize_game(game: Any, sport: str) -> dict[str, Any] | None:
     away_score = _side_score(score_obj, "away")
     if away_score is None:
         away_score = _side_score(score_obj, "visitors")
-    is_finished = short in FINISHED or "finished" in long or long == "final"
-    if sport == "basketball" and short == "3":
-        is_finished = True
-    if sport == "basketball" and short in {"4", "6"}:
-        short = "POST" if short == "4" else "CANC"
+    # API-NBA v2 uses numeric game states (3=finished, 4=postponed,
+    # 5=delayed, 6=cancelled). API-Basketball v1 uses Q1..Q4/OT/FT.
+    # Do not interpret numeric values as NBA states for every basketball feed.
+    if api_nba_v2:
+        is_finished = short == "3"
+        if short in {"4", "6"}:
+            short = "POST"
+    else:
+        is_finished = short in FINISHED or "finished" in long or long == "final"
     if short in POSTPONED or "postpon" in long or "cancel" in long or "abandon" in long:
         event_status = "postponed"
         score = None
@@ -246,7 +258,7 @@ def normalize_nba_game(game: Any) -> dict[str, Any] | None:
     """Normalize API-NBA v2's visitors/points and nested date schema."""
     if not isinstance(game, dict):
         return None
-    return normalize_game(game, "basketball")
+    return normalize_game(game, "basketball", api_nba_v2=True)
 
 
 def normalize_mma_fight(fight: Any) -> dict[str, Any] | None:

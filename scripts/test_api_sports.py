@@ -1,6 +1,6 @@
 import unittest
 
-from scripts.api_sports import api_quota_remaining, is_nfl_league, is_season_access_error, normalize_game, normalize_nba_game, normalize_mma_fight, normalize_formula1_race, select_leagues
+from scripts.api_sports import api_quota_remaining, is_nfl_league, is_season_access_error, is_thesportsdb_final_status, normalize_game, normalize_nba_game, normalize_mma_fight, normalize_formula1_race, select_leagues
 
 
 class ApiSportsNormalizationTests(unittest.TestCase):
@@ -30,6 +30,41 @@ class ApiSportsNormalizationTests(unittest.TestCase):
         }, "football")
         self.assertEqual(event["homeLogo"], "https://media.api-sports.io/football/teams/42.png")
         self.assertEqual(event["awayLogo"], "https://media.api-sports.io/football/teams/49.png")
+
+    def test_basketball_live_periods_are_never_final(self):
+        for period in ("Q1", "Q2", "Q3", "Q4", "OT", "HT", "BT"):
+            event = normalize_game({
+                "date": "2026-12-22T18:00:00+00:00",
+                "status": {"short": period, "long": "In Play"},
+                "league": {"id": 12, "name": "NBA"},
+                "teams": {"home": {"name": "Home"}, "away": {"name": "Away"}},
+                "scores": {"home": {"total": 36}, "away": {"total": 28}},
+            }, "basketball")
+            self.assertEqual(event["status"], "scheduled", period)
+            self.assertIsNone(event["score"], period)
+
+    def test_api_nba_v2_numeric_states_are_scoped_to_nba_v2(self):
+        base = {
+            "date": {"start": "2026-12-18T01:30:00.000Z"},
+            "league": "standard",
+            "teams": {"home": {"name": "Boston Celtics"}, "visitors": {"name": "Chicago Bulls"}},
+            "scores": {"home": {"points": 112}, "visitors": {"points": 101}},
+        }
+        live = normalize_nba_game({**base, "status": {"short": 2, "long": "In Play"}})
+        final = normalize_nba_game({**base, "status": {"short": 3, "long": "Finished"}})
+        postponed = normalize_nba_game({**base, "status": {"short": 4, "long": "Postponed"}})
+        self.assertEqual(live["status"], "scheduled")
+        self.assertIsNone(live["score"])
+        self.assertEqual(final["status"], "finished")
+        self.assertEqual(final["score"], [112, 101])
+        self.assertEqual(postponed["status"], "postponed")
+        self.assertIsNone(postponed["score"])
+
+    def test_thesportsdb_requires_an_explicit_final_status(self):
+        for status in (None, "", "Q3", "Q4", "OT", "IN7", "Postponed", "In Progress"):
+            self.assertFalse(is_thesportsdb_final_status(status), status)
+        for status in ("FT", "AOT", "Final", "Finished", "Completed", "Game Finished"):
+            self.assertTrue(is_thesportsdb_final_status(status), status)
 
     def test_team_logo_urls_reject_non_https_values(self):
         event = normalize_game({

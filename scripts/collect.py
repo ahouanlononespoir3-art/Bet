@@ -3,7 +3,7 @@ import concurrent.futures, datetime as dt, hashlib, json, os, re, time, unicoded
 from html.parser import HTMLParser
 from zoneinfo import ZoneInfo
 import urllib.error, urllib.parse, urllib.request, urllib.robotparser
-from api_sports import api_quota_remaining, is_nfl_league, is_season_access_error, normalize_game, normalize_nba_game, normalize_mma_fight, normalize_formula1_race, select_leagues
+from api_sports import api_quota_remaining, is_nfl_league, is_season_access_error, is_thesportsdb_final_status, normalize_game, normalize_nba_game, normalize_mma_fight, normalize_formula1_race, select_leagues
 from external_tips import load_external_tips
 from one_xbet_authorized_feed import fetch_authorized_events
 UTC=dt.timezone.utc
@@ -246,8 +246,8 @@ for sport,league_id,league_name in [("basketball",4387,"NBA"),("baseball",4424,"
             stamp=r.get("strTimestamp") or (r.get("dateEvent","")+"T00:00:00")
             if not stamp.endswith("Z") and "+" not in stamp[10:]: stamp+="Z"
             try:
-                elapsed=(NOW-dt.datetime.fromisoformat(stamp.replace("Z","+00:00"))).total_seconds()
-                score=[int(r["intHomeScore"]),int(r["intAwayScore"])] if elapsed>18000 and r.get("intHomeScore") not in (None,"") and r.get("intAwayScore") not in (None,"") else None
+                final_status=is_thesportsdb_final_status(r.get("strStatus"))
+                score=[int(r["intHomeScore"]),int(r["intAwayScore"])] if final_status and r.get("intHomeScore") not in (None,"") and r.get("intAwayScore") not in (None,"") else None
             except (ValueError,TypeError): continue
             add(sport,league_name.lower(),league_name,home,away,stamp,True,"finished" if score else "scheduled",score,"thesportsdb")
             count+=1
