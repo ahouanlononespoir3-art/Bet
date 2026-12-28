@@ -1,9 +1,19 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent } from "react";
 
-type Neuron = { id: string; title: string; detail: string; role: string; color: string; x: number; y: number };
+
+type NeuralEventOption = {id:string;sport:string;competition:string;home:string;away:string;startsAt:string};
+type NeuralInspectionData = {
+  status:"active"|"waiting"; reason:string; sport:string;
+  architecture?:{inputSize:number;hiddenSize:number;outputSize:number;classes:string[]};
+  metrics?:{observations:number;validationBrier:number;baselineBrier:number;improvement:number};
+  inputs?:{name:string;value:number}[];
+  hidden?:{index:number;bias:number;activation:number;weights:number[]}[];
+  outputs?:{name:string;bias:number;logit:number;probability:number;weights:number}[];
+};
+\ntype Neuron = { id: string; title: string; detail: string; role: string; color: string; x: number; y: number };
 const layers = [
   { title: "ENTRÉES", subtitle: "14 variables", x: 115, color: "#55a7ff", labels: [
     ["Forme domicile","Points gagnés par l'équipe à domicile sur ses derniers matchs."],
@@ -39,7 +49,7 @@ const edges = layers.slice(0,-1).flatMap((layer,li) => layer.labels.flatMap((_,i
 export function NeuralNetworkView() {
   const [selected,setSelected]=useState<Neuron>(neurons[0]);
   const [rotation,setRotation]=useState({x:3,y:-9});
-  const [dragging,setDragging]=useState(false);
+  const [dragging,setDragging]=useState(false);\n  const [matchOptions,setMatchOptions]=useState<NeuralEventOption[]>([]);\n  const [matchId,setMatchId]=useState("");\n  const [inspection,setInspection]=useState<NeuralInspectionData|null>(null);\n  const [inspectionLoading,setInspectionLoading]=useState(false);\n  const [inspectionError,setInspectionError]=useState("");\n  const [traceNode,setTraceNode]=useState("input-0");
   const drag=useRef<{x:number;y:number;rx:number;ry:number}|null>(null);
   const begin=(e:PointerEvent<HTMLDivElement>)=>{
     if((e.target as HTMLElement).closest("button")) return;
@@ -51,7 +61,31 @@ export function NeuralNetworkView() {
     setRotation({x:Math.max(-55,Math.min(55,drag.current.rx+(e.clientY-drag.current.y)*.35)),y:Math.max(-65,Math.min(65,drag.current.ry+(e.clientX-drag.current.x)*.4))});
   };
   const end=()=>{drag.current=null;setDragging(false);};
-  const reset=()=>setRotation({x:3,y:-9});
+  const reset=()=>setRotation({x:3,y:-9});\n
+  useEffect(()=>{
+    let cancelled=false;
+    fetch("/api/v1/neural",{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("Impossible de charger les rencontres.");return r.json();})
+      .then(d=>{if(cancelled)return;const rows=Array.isArray(d.events)?d.events:[];setMatchOptions(rows);if(rows[0])setMatchId(rows[0].id);})
+      .catch(e=>{if(!cancelled)setInspectionError(e instanceof Error?e.message:"Erreur de chargement.");});
+    return()=>{cancelled=true;};
+  },[]);
+  useEffect(()=>{
+    if(!matchId)return;
+    let cancelled=false;setInspectionLoading(true);setInspectionError("");setInspection(null);
+    fetch("/api/v1/neural?eventId="+encodeURIComponent(matchId),{cache:"no-store"})
+      .then(r=>{if(!r.ok)throw new Error("Inspection indisponible.");return r.json();})
+      .then(d=>{if(!cancelled)setInspection(d.inspection??null);})
+      .catch(e=>{if(!cancelled)setInspectionError(e instanceof Error?e.message:"Erreur d'inspection.");})
+      .finally(()=>{if(!cancelled)setInspectionLoading(false);});
+    return()=>{cancelled=true;};
+  },[matchId]);
+  const traceNodes=inspection?.status==="active"?[
+    ...(inspection.inputs??[]).map((n,i)=>({id:"input-"+i,kind:"Entrée",name:n.name,value:n.value,weights:[] as number[],bias:null as number|null})),
+    ...(inspection.hidden??[]).map(n=>({id:"hidden-"+n.index,kind:"Caché",name:"Neurone caché "+n.index,value:n.activation,weights:n.weights,bias:n.bias})),
+    ...(inspection.outputs??[]).map((n,i)=>({id:"output-"+i,kind:"Sortie",name:n.name,value:n.probability,weights:n.weights,bias:n.bias}))
+  ]:[];
+  const activeTraceNode=traceNodes.find(n=>n.id===traceNode)??traceNodes[0];
+
   return <div className="neural-page">
     <header className="neural-heading">
       <div><p className="eyebrow">LABORATOIRE D’INTELLIGENCE</p><h1>Réseau neuronal 3D interactif</h1><p className="lead">Faites pivoter le réseau, déplacez votre vue et sélectionnez chaque neurone pour comprendre son rôle.</p></div>
@@ -86,7 +120,32 @@ export function NeuralNetworkView() {
       <div className="neural-detail-copy"><span className="neural-kicker">{selected.role} · NEURONE SÉLECTIONNÉ</span><h2>{selected.title}</h2><p>{selected.detail}</p><small>{selected.role==="ENTRÉES"?"Variable fournie au réseau avant le calcul.":selected.role==="COUCHE CACHÉE"?"Activation interne issue des poids appris par rétropropagation.":"Valeur probabiliste produite par la couche de sortie."}</small></div>
       <span className="neural-index">N° {neurons.findIndex(n=>n.id===selected.id)+1} / {neurons.length}</span>
     </section>
-    <section className="neural-info-grid">
+
+    <section className="neural-trace-card">
+      <div className="neural-trace-head"><div><span className="neural-kicker">CALCUL RÉEL · DONNÉES PRÉ-MATCH</span><h2>Suivre une prévision neurone par neurone</h2><p>Choisissez une rencontre programmée. Les valeurs ne sont affichées que si un challenger entraîné a réellement passé la validation MONEY.</p></div>
+        <label className="neural-match-picker">Rencontre
+          <select value={matchId} onChange={e=>setMatchId(e.target.value)} disabled={!matchOptions.length}>
+            {matchOptions.length===0?<option value="">Aucune rencontre future disponible</option>:matchOptions.map(e=><option key={e.id} value={e.id}>{e.home} – {e.away} · {e.sport}</option>)}
+          </select>
+        </label>
+      </div>
+      {inspectionLoading?<p className="neural-muted">Calcul de l'inspection…</p>:null}
+      {inspectionError?<p className="neural-error">{inspectionError}</p>:null}
+      {inspection?.status==="waiting"?<div className="neural-waiting"><strong>Pas encore de calcul neuronal réel pour cette rencontre</strong><p>{inspection.reason}</p><small>Le moteur MONEY continue d'utiliser ses modèles validés. Aucune activation fictive n'est affichée.</small></div>:null}
+      {inspection?.status==="active"&&inspection.metrics?<>
+        <div className="neural-live-metrics"><span><b>{inspection.architecture?.inputSize}–{inspection.architecture?.hiddenSize}–{inspection.architecture?.outputSize}</b> Architecture réelle</span><span><b>{inspection.metrics.observations}</b> observations</span><span><b>{inspection.metrics.validationBrier.toFixed(4)}</b> Brier validation</span><span><b>{(inspection.metrics.improvement*100).toFixed(1)} %</b> amélioration vs référence</span></div>
+        <div className="neural-trace-columns">
+          {(["Entrées","Couche cachée","Sorties"] as const).map((group,gi)=>{
+            const items=gi===0?traceNodes.filter(n=>n.kind==="Entrée"):gi===1?traceNodes.filter(n=>n.kind==="Caché"):traceNodes.filter(n=>n.kind==="Sortie");
+            return <div className="neural-trace-group" key={group}><h3>{group} <small>{items.length}</small></h3><div className="neural-trace-list">{items.map(n=><button key={n.id} className={activeTraceNode?.id===n.id?"selected":""} onClick={()=>setTraceNode(n.id)}><span>{n.name}</span><b>{n.value.toFixed(4)}</b></button>)}</div></div>;
+          })}
+        </div>
+        {activeTraceNode?<div className="neural-trace-detail"><div><span className="neural-kicker">{activeTraceNode.kind} SÉLECTIONNÉ</span><h3>{activeTraceNode.name}</h3><p>Valeur calculée : <b>{activeTraceNode.value.toFixed(6)}</b>{activeTraceNode.bias!==null?(" · biais "+activeTraceNode.bias.toFixed(6)):""}</p></div>
+          {activeTraceNode.weights.length>0?<div className="neural-weight-list"><strong>Poids entrants ({activeTraceNode.weights.length})</strong><div>{activeTraceNode.weights.map((w,i)=><span key={i}>w{i+1}: {w.toFixed(5)}</span>)}</div></div>:<small>Un neurone d'entrée reçoit directement une variable issue des données historiques.</small>}
+        </div>:null}
+      </>:null}
+    </section>
+\n    <section className="neural-info-grid">
       <article className="neural-info-card"><span className="neural-info-number">01</span><h3>Entrées sportives</h3><p>Les données historiques décrivent la forme, l'attaque, la défense et les confrontations.</p></article>
       <article className="neural-info-card"><span className="neural-info-number">02</span><h3>Calculs internes</h3><p>Les neurones cachés combinent les entrées avec des poids optimisés par l'apprentissage.</p></article>
       <article className="neural-info-card"><span className="neural-info-number">03</span><h3>Sorties probabilistes</h3><p>Les sorties donnent les probabilités de résultat (trois pour les sports avec nul, deux sinon), avant comparaison avec le moteur MONEY.</p></article>
@@ -97,7 +156,24 @@ export function NeuralNetworkView() {
     </section>
     <style jsx>{`
       .neural-page{display:grid;gap:18px;color:var(--text)}
-      .neural-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;flex-wrap:wrap}
+
+      .neural-trace-card{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:22px;display:grid;gap:18px}
+      .neural-trace-head{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;flex-wrap:wrap}
+      .neural-trace-head h2{font-size:1.12rem;margin:6px 0}.neural-trace-head p{font-size:.8rem;color:var(--muted);max-width:620px;margin:0;line-height:1.5}
+      .neural-match-picker{display:grid;gap:6px;font-size:.72rem;color:var(--muted);min-width:min(100%,280px)}
+      .neural-match-picker select{background:var(--surface-2);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:10px;max-width:100%}
+      .neural-muted,.neural-error{font-size:.8rem;color:var(--muted)}.neural-error{color:#df7777}
+      .neural-waiting{padding:16px;border-radius:13px;background:var(--surface-2)}.neural-waiting strong{font-size:.85rem}.neural-waiting p,.neural-waiting small{display:block;color:var(--muted);font-size:.78rem;line-height:1.5;margin:7px 0 0}
+      .neural-live-metrics{display:flex;gap:10px;flex-wrap:wrap}.neural-live-metrics span{padding:10px 12px;background:var(--surface-2);border-radius:10px;font-size:.68rem;color:var(--muted)}.neural-live-metrics b{display:block;color:var(--text);font-size:1rem;margin-bottom:3px}
+      .neural-trace-columns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+      .neural-trace-group{min-width:0}.neural-trace-group h3{font-size:.8rem;margin:0 0 8px}.neural-trace-group h3 small{color:var(--muted)}
+      .neural-trace-list{display:grid;gap:5px;max-height:260px;overflow:auto;padding-right:3px}
+      .neural-trace-list button{display:flex;justify-content:space-between;gap:8px;align-items:center;text-align:left;background:var(--surface-2);border:1px solid transparent;border-radius:8px;padding:8px;color:var(--muted);font-size:.68rem;cursor:pointer}
+      .neural-trace-list button b{color:var(--text);font-variant-numeric:tabular-nums}.neural-trace-list button.selected{border-color:#35b98b;color:var(--text)}
+      .neural-trace-detail{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:16px;padding:15px;border:1px solid var(--border);border-radius:12px}
+      .neural-trace-detail h3{font-size:.95rem;margin:5px 0}.neural-trace-detail p,.neural-trace-detail small{font-size:.75rem;color:var(--muted);margin:0;line-height:1.5}
+      .neural-weight-list strong{font-size:.72rem}.neural-weight-list>div{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.neural-weight-list span{font:.65rem ui-monospace,monospace;background:var(--surface-2);padding:5px 7px;border-radius:6px;color:var(--muted)}
+\n      .neural-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;flex-wrap:wrap}
       .neural-heading h1{font-size:clamp(1.8rem,4vw,2.55rem);letter-spacing:-.045em;margin:5px 0 8px}
       .neural-heading .lead{max-width:650px;margin:0;color:var(--muted);line-height:1.6}
       .neural-status{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:999px;padding:9px 13px;font-size:.78rem;color:var(--muted);background:var(--surface)}
@@ -141,7 +217,7 @@ export function NeuralNetworkView() {
       .neural-validation>div:first-child{max-width:620px}.neural-validation p{margin-top:9px}
       .neural-validation-state{max-width:300px;min-width:230px;display:grid;grid-template-columns:12px 1fr;gap:8px;align-items:center;padding:14px;border-radius:13px;background:var(--surface-2)}
       .neural-validation-state strong{font-size:.78rem}.neural-validation-state small{grid-column:2;color:var(--muted);font-size:.7rem;line-height:1.5}
-      @media(max-width:760px){.neural-stage{height:410px;margin:12px}.neural-cube{transform-origin:center}.neural-node-label{font-size:.52rem}.neural-layer-label strong{font-size:.57rem}.neural-layer-label small{font-size:.55rem}.neural-info-grid{grid-template-columns:1fr}.neural-validation{display:grid}.neural-validation-state{max-width:none;min-width:0}.neural-legend{gap:10px;font-size:.65rem}.neural-detail{align-items:flex-start}.neural-index{margin-left:auto}}
+      @media(max-width:760px){.neural-trace-columns{grid-template-columns:1fr}.neural-trace-detail{grid-template-columns:1fr}.neural-stage{height:410px;margin:12px}.neural-cube{transform-origin:center}.neural-node-label{font-size:.52rem}.neural-layer-label strong{font-size:.57rem}.neural-layer-label small{font-size:.55rem}.neural-info-grid{grid-template-columns:1fr}.neural-validation{display:grid}.neural-validation-state{max-width:none;min-width:0}.neural-legend{gap:10px;font-size:.65rem}.neural-detail{align-items:flex-start}.neural-index{margin-left:auto}}
       @media(prefers-reduced-motion:reduce){.neural-cube{transition:none}}
     `}</style>
   </div>;
