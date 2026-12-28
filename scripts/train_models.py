@@ -105,6 +105,17 @@ def brier(rows, predictor):
                      for j in range(len(probabilities)))
     return total / len(rows)
 
+def chronological_partitions(rows):
+    """Return train, tuning and untouched test partitions in strict time order."""
+    n = len(rows)
+    train_end = max(int(n * 0.70), n - 300)
+    tune_end = max(train_end + 30, int(n * 0.85))
+    tune_end = min(tune_end, n - 30)
+    if train_end < 100 or tune_end - train_end < 30 or n - tune_end < 30:
+        return None
+    return rows[:train_end], rows[train_end:tune_end], rows[tune_end:]
+
+
 def baseline(train_rows, class_count):
     counts=[1]*class_count
     for _,y in train_rows: counts[y]+=1
@@ -135,17 +146,16 @@ def main():
             continue
         # Three chronological partitions: candidate selection never sees the
         # final test period. This prevents hyperparameter-selection leakage.
-        train_end=max(int(n*0.70), n-300)
-        tune_end=max(train_end+30, int(n*0.85))
-        tune_end=min(tune_end,n-30)
-        if train_end < 100 or tune_end-train_end < 30 or n-tune_end < 30:
+        partitions=chronological_partitions(rows)
+        if partitions is None:
             registry["models"][sport+":result"]={"status":"insufficient-validation-data","observations":n,
                 "required":"at least 100 training, 30 tuning and 30 untouched test rows"}
             continue
-        train_rows=[(x,y) for _,x,y in rows[:train_end]]
-        tune_rows=[(x,y) for _,x,y in rows[train_end:tune_end]]
-        final_train_rows=[(x,y) for _,x,y in rows[:tune_end]]
-        test_rows=[(x,y) for _,x,y in rows[tune_end:]]
+        train_part,tune_part,test_part=partitions
+        train_rows=[(x,y) for _,x,y in train_part]
+        tune_rows=[(x,y) for _,x,y in tune_part]
+        final_train_rows=[(x,y) for _,x,y in train_part+tune_part]
+        test_rows=[(x,y) for _,x,y in test_part]
         class_count=3 if sport in DRAW_SPORTS else 2
         classes=["home","draw","away"] if class_count==3 else ["home","away"]
         candidates=[]
