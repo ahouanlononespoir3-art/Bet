@@ -1,8 +1,36 @@
 import { data } from "@/lib/money/data";
 import { neuralTrace } from "@/lib/money/engine";
 import type { MoneyEvent } from "@/lib/money/types";
+import learnedRegistry from "../../../../../data/learned-models.json";
 
 export const dynamic = "force-dynamic";
+
+
+type ModelRecord = {
+  status?: string; observations?: number; trainingObservations?: number;
+  tuningObservations?: number; validationObservations?: number;
+  validationBrier?: number; baselineBrier?: number; improvement?: number;
+  architecture?: { type?: string; inputSize?: number; hiddenSize?: number; classes?: string[] };
+};
+
+function publicRegistry() {
+  const registry = learnedRegistry as { trainedAt?: string | null; summary?: Record<string, unknown>; models?: Record<string, ModelRecord> };
+  return {
+    trainedAt: registry.trainedAt ?? null,
+    summary: registry.summary ?? {},
+    models: Object.entries(registry.models ?? {}).map(([key, model]) => ({
+      key, sport: key.endsWith(":result") ? key.slice(0, -7) : key,
+      status: model.status ?? "unknown", observations: model.observations ?? 0,
+      trainingObservations: model.trainingObservations ?? 0,
+      tuningObservations: model.tuningObservations ?? 0,
+      validationObservations: model.validationObservations ?? 0,
+      validationBrier: Number.isFinite(model.validationBrier) ? model.validationBrier : null,
+      baselineBrier: Number.isFinite(model.baselineBrier) ? model.baselineBrier : null,
+      improvement: Number.isFinite(model.improvement) ? model.improvement : null,
+      architecture: model.architecture ?? null,
+    })),
+  };
+}
 
 export async function GET(request: Request) {
   const now = Date.now();
@@ -13,7 +41,7 @@ export async function GET(request: Request) {
   const event = (requestedId ? upcoming.find(item => item.id === requestedId) : undefined) ?? upcoming[0];
 
   if (!event) {
-    return Response.json({ status: "no-upcoming-event", event: null, trace: null,
+    return Response.json({ registry: publicRegistry(), status: "no-upcoming-event", event: null, trace: null,
       note: "Aucun match futur disponible dans le snapshot actuel." },
       { headers: { "Cache-Control": "no-store" } });
   }
@@ -31,6 +59,7 @@ export async function GET(request: Request) {
 
   const trace = neuralTrace(event, history);
   return Response.json({
+    registry: publicRegistry(),
     status: trace ? "active-model-trace" : "no-approved-model",
     event: { id: event.id, sport: event.sport, competition: event.competitionName,
       home: event.home, away: event.away, startsAt: event.startsAt },
