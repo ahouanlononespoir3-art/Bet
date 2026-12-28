@@ -42,6 +42,11 @@ jobs:
       - run: python -m compileall -q backend scripts
       - name: Tester le pipeline réel d’apprentissage neural
         run: python scripts/train_models.py
+      - name: Capturer exactement le registre candidat pour revue
+        run: |
+          echo "MONEY_NEURAL_REGISTRY_START"
+          cat data/learned-models.json
+          echo "MONEY_NEURAL_REGISTRY_END"
       - name: Archiver les candidats neuronaux et leurs scores de validation
         uses: actions/upload-artifact@v4
         with:
