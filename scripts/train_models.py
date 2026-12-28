@@ -37,8 +37,12 @@ def outcome(event):
 def feature_vector(event, history):
     home, away = event.get("home"), event.get("away")
     sport = event.get("sport")
+    # Match the live TypeScript engine's information cutoff exactly: results
+    # are unavailable until 4h after a known kickoff, or 24h if kickoff time
+    # is unknown. Strict comparison also excludes every same-kickoff fixture.
+    target = parse_date(event.get("startsAt", ""))
     prior = [e for e in history if e.get("status") == "finished" and e.get("score")
-             and parse_date(e.get("startsAt", "")) < parse_date(event.get("startsAt", ""))]
+             and parse_date(e.get("startsAt", "")) + (4 * 3600 if e.get("timeKnown", False) else 24 * 3600) < target]
     def team_stats(team):
         rows = [e for e in prior if team in (e.get("home"), e.get("away"))][-12:]
         if not rows:
@@ -98,7 +102,12 @@ def train(rows, hidden, lr, epochs, seed, class_count):
 
 def brier(rows, predictor):
     if not rows: return None
-    return sum(sum((predictor(x)[j]-(1 if y==j else 0))**2 for j in range(len(predictor(x)))) for x,y in rows)/len(rows)
+    total = 0.0
+    for x, y in rows:
+        probabilities = predictor(x)
+        total += sum((probabilities[j] - (1.0 if y == j else 0.0)) ** 2
+                     for j in range(len(probabilities)))
+    return total / len(rows)
 
 def baseline(train_rows, class_count):
     counts=[1]*class_count
@@ -118,9 +127,11 @@ def main():
     for event in finished:
         by_competition[(event.get("sport","unknown"),event.get("competition","unknown"))].append(event)
     for competition_events in by_competition.values():
-        for i,event in enumerate(competition_events):
-            # Each row sees only earlier finished events in its own competition.
-            x=feature_vector(event,competition_events[:i]); y=outcome(event)
+        # Use the complete competition list and apply the production cutoff
+        # inside feature_vector. Same-time fixtures cannot see each other's
+        # results, and results are not considered available immediately.
+        for event in competition_events:
+            x=feature_vector(event,competition_events); y=outcome(event)
             if y is not None: grouped[event.get("sport","unknown")].append((parse_date(event.get("startsAt","")),x,y))
     promoted=0
     for sport, rows in grouped.items():
