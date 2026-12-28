@@ -249,7 +249,8 @@ export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] 
   if(calibration.observations >= 60) warnings.push("Probabilités ajustées par calibration chronologique sur "+calibration.observations+" prévisions historiques réglées.");
   return {eventId:event.id,generatedAt:now.toISOString(),picks,outcomes:result,confidence,sample,agreement,votes:valid,
     ...(calibration.observations >= 60 ? {calibration:{method:"temperature-scaling" as const,temperature:calibration.temperature,observations:calibration.observations}} : {}),
-    components:modelComponents,\n    ...(neural ? {neuralTrace:neural.trace} : {}),
+    components:modelComponents,
+    ...(neural ? {neuralTrace:neural.trace} : {}),
     dataQuality:sample>=10?"good":sample>=5?"medium":"low",
     warnings,
     explanation:sample<5 ? "Estimation prudente : moins de cinq matchs récents par équipe dans cette compétition. Le modèle réduit volontairement les écarts de probabilité." :
