@@ -132,7 +132,8 @@ def baseline(train_rows, class_count):
 def main():
     snapshot=json.loads(SNAPSHOT.read_text(encoding="utf-8"))
     events=snapshot.get("events",[])
-    finished=sorted([e for e in events if e.get("status")=="finished" and outcome(e) is not None],
+    finished=sorted([e for e in events if e.get("status")=="finished" and outcome(e) is not None
+                     and math.isfinite(parse_date(e.get("startsAt","")))],
                     key=lambda e:parse_date(e.get("startsAt","")))
     registry={"version":1,"trainedAt":datetime.now(timezone.utc).isoformat(),"policy":"chronological-holdout; promote only on lower Brier; no external training dependency","models":{}}
     grouped=defaultdict(list)
