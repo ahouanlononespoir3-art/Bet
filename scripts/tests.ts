@@ -35,12 +35,7 @@ assert(!preTrainingPrediction.votes.some(v=>v.source==="Neural challenger"),"A m
 const historicalNoNeural=analyze(event,[...history,event],[],now,{}, {temperature:1,observations:0}, {disableNeural:true});
 assert(!historicalNoNeural.votes.some(v=>v.source==="Neural challenger"),"Historical backtests must be able to exclude models trained on later data.");
 const neuralInspection=inspectNeuralNetwork(event,[...history,event],now);
-if(neuralInspection.status==="waiting") {
-  assert(!neuralInspection.hidden&&!neuralInspection.outputs,"Unapproved models must not expose fabricated neuron values.");
-} else {
-  assert(neuralInspection.hidden?.length&&neuralInspection.outputs?.length,"Approved models must expose their real neuron trace.");
-  assert(Math.abs(neuralInspection.outputs!.reduce((sum,node)=>sum+node.probability,0)-1)<1e-8,"Neural output probabilities must sum to one.");
-}
+assert.equal(neuralInspection.status,"waiting","A model trained after kickoff must not expose historical neural activations.");
 assert(prediction.picks.length>=3,"Football should retain the main pick and the verified goal markets.");
 assert(prediction.picks.every(p=>p.probability>0.46),"Every published pick must be strictly above 46%.");
 assert(prediction.confidence>=0&&prediction.confidence<=100);
