@@ -344,9 +344,9 @@ export function learnedTemperature(events: MoneyEvent[], forecasts: Prediction[]
 }
 
 function marketLine(label: string): number | null {
-  const match = label.match(/(?:^|[^0-9])([+-−]?\\s*\\d+(?:[.,]\\d+)?)(?:\\s*(?:points?|pts?)?)?(?:$|[^0-9])/i);
+  const match = label.match(/(?:^|[^0-9])([+-−]?\s*\d+(?:[.,]\d+)?)(?:\s*(?:points?|pts?)?)?(?:$|[^0-9])/i);
   if (!match) return null;
-  const value = Number(match[1].replace(/\\s/g, "").replace(",", ".").replace("−", "-"));
+  const value = Number(match[1].replace(/\s/g, "").replace(",", ".").replace("−", "-"));
   return Number.isFinite(value) ? value : null;
 }
 
