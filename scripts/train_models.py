@@ -108,9 +108,8 @@ def brier(rows, predictor):
 def chronological_partitions(rows):
     """Return train, tuning and untouched test partitions in strict time order."""
     n = len(rows)
-    train_end = max(int(n * 0.70), n - 300)
-    tune_end = max(train_end + 30, int(n * 0.85))
-    tune_end = min(tune_end, n - 30)
+    train_end = int(n * 0.70)
+    tune_end = int(n * 0.85)
     if train_end < 100 or tune_end - train_end < 30 or n - tune_end < 30:
         return None
     return rows[:train_end], rows[train_end:tune_end], rows[tune_end:]
