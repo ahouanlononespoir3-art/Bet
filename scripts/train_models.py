@@ -24,6 +24,17 @@ def parse_date(value):
     except Exception:
         return float("nan")
 
+def eligible_finished_events(events, cutoff_timestamp):
+    """Keep only completed results whose kickoff is strictly in the past."""
+    return [
+        event for event in events
+        if event.get("status") == "finished"
+        and outcome(event) is not None
+        and math.isfinite(parse_date(event.get("startsAt", "")))
+        and parse_date(event.get("startsAt", "")) < cutoff_timestamp
+    ]
+
+
 def outcome(event):
     score = event.get("score")
     if not isinstance(score, list) or len(score) != 2:
@@ -117,7 +128,8 @@ def baseline(train_rows, class_count):
 def main():
     snapshot=json.loads(SNAPSHOT.read_text(encoding="utf-8"))
     events=snapshot.get("events",[])
-    finished=sorted([e for e in events if e.get("status")=="finished" and outcome(e) is not None],
+    training_cutoff = datetime.now(timezone.utc).timestamp()
+    finished=sorted(eligible_finished_events(events, training_cutoff),
                     key=lambda e:parse_date(e.get("startsAt","")))
     registry={"version":1,"trainedAt":datetime.now(timezone.utc).isoformat(),"policy":"chronological-holdout; promote only on lower Brier; no external training dependency","models":{}}
     grouped=defaultdict(list)
