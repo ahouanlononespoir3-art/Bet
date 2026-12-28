@@ -161,7 +161,7 @@ export function NeuralNetworkView() {
     </section>
     <section className="neural-validation">
       <div><span className="neural-kicker">GARDE-FOU DE QUALITÉ</span><h2>Le réseau ne prend pas la main sans preuve</h2><p>Le challenger contribue aux prévisions seulement après validation chronologique indépendante, avec au moins 200 observations et un score de Brier suffisamment meilleur que la référence.</p></div>
-      <div className="neural-validation-state"><span className="neural-state-dot"/><strong>En attente d’un modèle entraîné approuvé</strong><small>La visualisation interactive décrit l'architecture ; elle ne prétend pas qu'un réseau est déjà entraîné ou actif.</small></div>
+      <div className="neural-validation-state"><span className={"neural-state-dot"+(inspection?.status==="active"?" is-active":"")}/><strong>{inspection?.status==="active"?"Challenger approuvé · inspection réelle disponible":"En attente d’un modèle entraîné approuvé"}</strong><small>{inspection?.status==="active"?"Les poids et activations affichés proviennent du challenger validé pour la rencontre sélectionnée.":"La visualisation 3D reste pédagogique tant qu'aucun challenger n'a passé les contrôles de validation."}</small></div>
     </section>
     <style jsx>{`
       .neural-page{display:grid;gap:18px;color:var(--text)}
@@ -187,7 +187,7 @@ export function NeuralNetworkView() {
       .neural-heading h1{font-size:clamp(1.8rem,4vw,2.55rem);letter-spacing:-.045em;margin:5px 0 8px}
       .neural-heading .lead{max-width:650px;margin:0;color:var(--muted);line-height:1.6}
       .neural-status{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:999px;padding:9px 13px;font-size:.78rem;color:var(--muted);background:var(--surface)}
-      .neural-status i,.neural-state-dot{width:8px;height:8px;border-radius:50%;background:#e3ad4f;box-shadow:0 0 0 4px #e3ad4f20}
+      .neural-status i,.neural-state-dot{width:8px;height:8px;border-radius:50%;background:#e3ad4f;box-shadow:0 0 0 4px #e3ad4f20}.neural-state-dot.is-active{background:#35c995;box-shadow:0 0 0 4px #35c99520}
       .neural-stage-card,.neural-info-card,.neural-validation,.neural-detail{background:var(--surface);border:1px solid var(--border);border-radius:20px;overflow:hidden}
       .neural-stage-top{display:flex;justify-content:space-between;align-items:center;padding:20px 22px 0;gap:12px}
       .neural-kicker{font-size:.68rem;letter-spacing:.14em;font-weight:800;color:var(--muted)}
