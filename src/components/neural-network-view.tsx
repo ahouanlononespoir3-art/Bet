@@ -83,7 +83,7 @@ export function NeuralNetworkView() {
       : selectedLayer===1 ? trace.hidden[selectedNeuronIndex]?.activation
       : trace.outputs[selectedNeuronIndex]?.probability
     : undefined;
-  const selectedTraceContributions=trace && selectedLayer===1
+  const selectedTraceContributions=(trace && selectedLayer===1
     ? trace.hidden[selectedNeuronIndex]?.contributions
         .map((value,index)=>({name:trace.inputs[index]?.name??"Entrée",value}))
         .sort((a,b)=>Math.abs(b.value)-Math.abs(a.value)).slice(0,3)
@@ -91,7 +91,7 @@ export function NeuralNetworkView() {
       ? trace.outputs[selectedNeuronIndex]?.contributions
           .map((value,index)=>({name:"Neurone caché "+(index+1),value}))
           .sort((a,b)=>Math.abs(b.value)-Math.abs(a.value)).slice(0,3)
-      : [];
+      : []) ?? [];
   return <div className="neural-page">
     <header className="neural-heading">
       <div><p className="eyebrow">LABORATOIRE D’INTELLIGENCE</p><h1>Réseau neuronal 3D interactif</h1><p className="lead">Faites pivoter le réseau, déplacez votre vue et sélectionnez chaque neurone pour comprendre son rôle.</p></div>
