@@ -66,11 +66,14 @@ def feature_vector(event, history):
         if y is not None:
             winner = e.get("home") if e["score"][0] > e["score"][1] else e.get("away") if e["score"][1] > e["score"][0] else None
             h2h_home.append(0.5 if winner is None else 1.0 if winner == home else 0.0)
-    return [hs[i] for i in range(4)] + [aw[i] for i in range(4)] + [
+    features = [hs[i] for i in range(4)] + [aw[i] for i in range(4)] + [
         hs[0]-aw[0], hs[1]-aw[2], aw[1]-hs[2],
         sum(h2h_home)/len(h2h_home) if h2h_home else 0.5,
         min(len(h2h),8)/8, min(len(prior),100)/100
     ]
+    if len(features) != len(FEATURE_NAMES):
+        raise ValueError(f"Feature contract mismatch: expected {len(FEATURE_NAMES)}, got {len(features)}")
+    return features
 
 def softmax(z):
     m=max(z); ex=[math.exp(max(-40,min(40,v-m))) for v in z]; s=sum(ex)
@@ -104,8 +107,20 @@ def train(rows, hidden, lr, epochs, seed, class_count):
     return net
 
 def brier(rows, predictor):
-    if not rows: return None
-    return sum(sum((predictor(x)[j]-(1 if y==j else 0))**2 for j in range(len(predictor(x)))) for x,y in rows)/len(rows)
+    """Mean multiclass Brier score; evaluate each row exactly once."""
+    if not rows:
+        return None
+    total = 0.0
+    for x, y in rows:
+        probabilities = predictor(x)
+        if not probabilities or y < 0 or y >= len(probabilities):
+            raise ValueError("Invalid probability vector or class index during Brier evaluation")
+        if any(not math.isfinite(p) or p < 0 for p in probabilities):
+            raise ValueError("Non-finite or negative probability during Brier evaluation")
+        if abs(sum(probabilities) - 1.0) > 1e-6:
+            raise ValueError("Probability vector must sum to one during Brier evaluation")
+        total += sum((probabilities[j] - (1.0 if y == j else 0.0)) ** 2 for j in range(len(probabilities)))
+    return total / len(rows)
 
 def baseline(train_rows, class_count):
     counts=[1]*class_count
@@ -145,7 +160,7 @@ def main():
         classes=["home","draw","away"] if class_count==3 else ["home","away"]
         base=baseline(train_rows,class_count); base_score=brier(valid_rows,base)
         candidates=[]
-        for hidden in (8,16):
+        # Keep the trained topology aligned with the interactive explorer: 14-8-2/3.\n        for hidden in (HIDDEN_SIZE,):
             for lr in (0.003,0.01):
                 net=train(train_rows,hidden,lr,12,SEED+hidden+int(lr*10000),class_count)
                 score=brier(valid_rows,lambda x,n=net:predict(n,x))
