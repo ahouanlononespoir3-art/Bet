@@ -137,7 +137,7 @@ def main():
     training_cutoff = datetime.now(timezone.utc).timestamp()
     finished=sorted(eligible_finished_events(events, training_cutoff),
                     key=lambda e:parse_date(e.get("startsAt","")))
-    registry={"version":1,"trainedAt":datetime.now(timezone.utc).isoformat(),"policy":"chronological-holdout; promote only on lower Brier; no external training dependency","models":{}}
+    registry={"version":1,"trainedAt":datetime.now(timezone.utc).isoformat(),"policy":"chronological-holdout; 15% challenger blend only after at least 2% Brier improvement over smoothed frequency baseline; no external training dependency","models":{}}
     grouped=defaultdict(list)
     by_competition=defaultdict(list)
     for event in finished:
@@ -189,8 +189,12 @@ def main():
     if OUTPUT.exists():
         try:
             previous=json.loads(OUTPUT.read_text(encoding="utf-8"))
-            if previous.get("models")==registry.get("models") and previous.get("summary")==registry.get("summary"):
-                print("Autonomous training: registry inchangé; aucun commit nécessaire.")
+            previous_approved = {k:v for k,v in previous.get("models",{}).items()
+                                 if v.get("status") == "challenger-approved"}
+            current_approved = {k:v for k,v in registry.get("models",{}).items()
+                                if v.get("status") == "challenger-approved"}
+            if previous_approved == current_approved and previous.get("summary")==registry.get("summary"):
+                print("Autonomous training: candidats approuvés inchangés; aucun commit nécessaire.")
                 return
         except (OSError, ValueError):
             pass
