@@ -1,4 +1,4 @@
-import type { MoneyEvent, NeuralTrace, Pick, Prediction, Vote } from "./types";
+import type { MoneyEvent, Pick, Prediction, Vote } from "./types";
 import { sports } from "./types";
 import learnedRegistry from "../../../data/learned-models.json";
 
@@ -13,7 +13,7 @@ function sigmoid(x: number) { return 1/(1+Math.exp(-x)); }
 type LearnedNetwork = { w1:number[][]; b1:number[]; w2:number[][]; b2:number[] };
 type LearnedEntry = { status?:string; network?:LearnedNetwork|null; architecture?:{inputSize:number;hiddenSize?:number;classes?:string[]}; validationBrier?:number; baselineBrier?:number; observations?:number };
 const learnedModels = (learnedRegistry as {models?:Record<string,LearnedEntry>}).models ?? {};
-function neuralProbabilities(event:MoneyEvent, past:MoneyEvent[]): {probabilities:number[];trace:NeuralTrace} | null {
+function neuralProbabilities(event:MoneyEvent, past:MoneyEvent[]): number[] | null {
   const entry=learnedModels[event.sport+":result"];
   const net=entry?.network;
   if(entry?.status!=="challenger-approved" || !net || entry.observations===undefined ||
@@ -50,26 +50,7 @@ function neuralProbabilities(event:MoneyEvent, past:MoneyEvent[]): {probabilitie
   const logits=net.w2.map((row,i)=>row.reduce((s,w,j)=>s+w*hidden[j],net.b2[i]??0));
   const max=Math.max(...logits), ex=logits.map(v=>Math.exp(Math.max(-40,Math.min(40,v-max))));
   const sum=ex.reduce((a,b)=>a+b,0);
-  if(!Number.isFinite(sum)||sum<=0)return null;
-  const probabilities=ex.map(v=>v/sum);
-  const outputNames=expectedClasses.map((selection)=>selection==="home"?"Victoire domicile":selection==="draw"?"Match nul":"Victoire extérieur");
-  const trace:NeuralTrace={
-    sport:event.sport,observations:entry.observations!,
-    validationBrier:entry.validationBrier!,baselineBrier:entry.baselineBrier!,
-    improvement:1-entry.validationBrier!/entry.baselineBrier!,
-    inputs:NEURAL_FEATURE_NAMES.map((name,index)=>({name,value:x[index]})),
-    hidden:net.w1.map((row,index)=>({
-      index:index+1,activation:hidden[index],bias:net.b1[index],weights:[...row],
-      signals:[...x],contributions:row.map((weight,j)=>weight*x[j])
-    })),
-    outputs:probabilities.map((probability,index)=>({
-      selection:expectedClasses[index],name:outputNames[index],logit:logits[index],probability,
-      bias:net.b2[index],weights:[...net.w2[index]],
-      signals:hidden.map(value=>value),
-      contributions:net.w2[index].map((weight,j)=>weight*hidden[j])
-    }))
-  };
-  return {probabilities,trace};
+  return Number.isFinite(sum)&&sum>0?ex.map(v=>v/sum):null;
 }
 
 
@@ -249,9 +230,8 @@ export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] 
   btts = .5 + (btts - .5) * evidence;
   // Neural challenger runs only after the offline chronological holdout gate passes.
   // It is blended conservatively with the incumbent; it never replaces the incumbent on its own.
-  const neuralResult = options.disableNeural ? null : neuralProbabilities(event,past);
-  if(neuralResult) {
-    const neural=neuralResult.probabilities;
+  const neural = options.disableNeural ? null : neuralProbabilities(event,past);
+  if(neural) {
     const neuralDraw = sports[event.sport].draw ? neural[1] : 0;
     const neuralHome = neural[0];
     modelComponents.push({model:"Neural challenger", probabilities: sports[event.sport].draw
@@ -317,7 +297,6 @@ export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] 
   return {eventId:event.id,generatedAt:now.toISOString(),picks,outcomes:result,confidence,sample,agreement,votes:valid,
     ...(calibration.observations >= 60 ? {calibration:{method:"temperature-scaling" as const,temperature:calibration.temperature,observations:calibration.observations}} : {}),
     components:modelComponents,
-    ...(neuralResult ? {neuralTrace:neuralResult.trace} : {}),
     dataQuality:sample>=10?"good":sample>=5?"medium":"low",
     warnings,
     explanation:sample<5 ? "Estimation prudente : moins de cinq matchs récents par équipe dans cette compétition. Le modèle réduit volontairement les écarts de probabilité." :
