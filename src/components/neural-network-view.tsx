@@ -93,25 +93,37 @@ export function NeuralNetworkView({initialEventId=null}:{initialEventId?:string|
     ...(inspection.outputs??[]).map((n,i)=>({id:"output-"+i,kind:"Sortie",name:n.name,value:n.probability,weights:n.weights,contributions:n.contributions,signals:n.signals,bias:n.bias}))
   ]:[];
   const activeTraceNode=traceNodes.find(n=>n.id===traceNode)??traceNodes[0];
+  const displayLayers=inspection?.status==="active"&&inspection.inputs&&inspection.hidden&&inspection.outputs?[
+    {title:"ENTRÉES",subtitle:inspection.inputs.length+" variables réelles",x:115,color:"#55a7ff",labels:inspection.inputs.map(node=>[node.name,"Valeur réellement transmise au réseau : "+node.value.toFixed(5)+"."] as const)},
+    {title:"COUCHE CACHÉE",subtitle:inspection.hidden.length+" neurones · tanh",x:500,color:"#35c995",labels:inspection.hidden.map(node=>["Neurone caché "+node.index,"Activation réelle : "+node.activation.toFixed(5)+". Biais et connexions consultables dans le panneau de détail."] as const)},
+    {title:"SORTIES",subtitle:inspection.outputs.length+" probabilités",x:885,color:"#f1b85b",labels:inspection.outputs.map(node=>[node.name,"Probabilité calculée : "+(node.probability*100).toFixed(2)+" %."] as const)}
+  ]:layers;
+  const displayNeurons:Neuron[]=displayLayers.flatMap((layer,li)=>layer.labels.map((item,i)=>({
+    id:li+"-"+i,title:item[0],detail:item[1],role:layer.title,color:layer.color,x:layer.x,y:yAt(i,layer.labels.length)
+  })));
+  const displayEdges=displayLayers.slice(0,-1).flatMap((layer,li)=>layer.labels.flatMap((_,i)=>
+    displayLayers[li+1].labels.map((__,j)=>({x1:layer.x+14,y1:yAt(i,layer.labels.length),x2:displayLayers[li+1].x-14,y2:yAt(j,displayLayers[li+1].labels.length),key:li+"-"+i+"-"+j}))));
+  const selectedNeuron=displayNeurons.find(n=>n.id===selected.id)??displayNeurons[0];
+
 
   return <div className="neural-page">
     <header className="neural-heading">
       <div><p className="eyebrow">LABORATOIRE D’INTELLIGENCE</p><h1>Réseau neuronal 3D interactif</h1><p className="lead">Faites pivoter le réseau, déplacez votre vue et sélectionnez chaque neurone pour comprendre son rôle.</p></div>
-      <span className="neural-status"><i/> Schéma pédagogique · 14–8–2/3</span>
+      <span className="neural-status"><i/> {inspection?.status==="active"&&inspection.architecture?"Modèle actif · "+inspection.architecture.inputSize+"–"+inspection.architecture.hiddenSize+"–"+inspection.architecture.outputSize:"Schéma pédagogique · 14–8–2/3"}</span>
     </header>
     <section className="neural-stage-card">
-      <div className="neural-stage-top"><div><span className="neural-kicker">MONEY NEURAL ENGINE</span><h2>Explorez les 25 neurones</h2></div><button className="neural-reset" onClick={reset}>Réinitialiser la vue</button></div>
+      <div className="neural-stage-top"><div><span className="neural-kicker">MONEY NEURAL ENGINE</span><h2>{inspection?.status==="active"?"Explorez les "+displayNeurons.length+" neurones réels":"Explorez les "+displayNeurons.length+" neurones du schéma"}</h2></div><button className="neural-reset" onClick={reset}>Réinitialiser la vue</button></div>
       <div className={"neural-stage"+(dragging?" is-dragging":"")} onPointerDown={begin} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} role="application" aria-label="Réseau neuronal interactif. Faire glisser pour tourner et sélectionner un neurone pour afficher son rôle.">
         <div className="neural-grid-floor"/>
         <div className="neural-cube" style={{transform:"rotateY("+rotation.y+"deg) rotateX("+rotation.x+"deg)"}}>
           <svg className="neural-wires" viewBox="0 0 1000 460" preserveAspectRatio="none" aria-hidden="true">
-            {edges.map(edge=><line key={edge.key} x1={edge.x1} y1={edge.y1} x2={edge.x2} y2={edge.y2} className="neural-wire"/>)}
+            {displayEdges.map(edge=><line key={edge.key} x1={edge.x1} y1={edge.y1} x2={edge.x2} y2={edge.y2} className="neural-wire"/>)}
           </svg>
-          {layers.map((layer,li)=><div className={"neural-layer neural-layer-"+li} key={layer.title} style={{left:(layer.x/10)+"%",transform:"translateX(-50%) translateZ("+([-105,0,105][li])+"px)"}}>
+          {displayLayers.map((layer,li)=><div className={"neural-layer neural-layer-"+li} key={layer.title} style={{left:(layer.x/10)+"%",transform:"translateX(-50%) translateZ("+([-105,0,105][li])+"px)"}}>
             <div className="neural-layer-label"><strong>{layer.title}</strong><small>{layer.subtitle}</small></div>
             {layer.labels.map((item,i)=>{
-              const neuron=neurons.find(n=>n.id===li+"-"+i)!;
-              const active=selected.id===neuron.id;
+              const neuron=displayNeurons.find(n=>n.id===li+"-"+i)!;
+              const active=selectedNeuron.id===neuron.id;
               return <button type="button" aria-label={"Examiner "+neuron.title} aria-pressed={active} className={"neural-node-wrap"+(active?" is-selected":"")} key={neuron.id} style={{top:(yAt(i,layer.labels.length)/4.6)+"%"}} onPointerDown={e=>e.stopPropagation()} onClick={()=>setSelected(neuron)}>
                 <span className="neural-node" style={{"--node-color":layer.color} as CSSProperties}><i/></span>
                 <span className="neural-node-label">{item[0]}</span>
@@ -124,9 +136,9 @@ export function NeuralNetworkView({initialEventId=null}:{initialEventId?:string|
       <div className="neural-legend"><span><i className="input-dot"/> Variables historiques</span><span><i className="hidden-dot"/> Calculs internes</span><span><i className="output-dot"/> Probabilités finales</span></div>
     </section>
     <section className="neural-detail" aria-live="polite">
-      <div className="neural-detail-icon" style={{"--detail-color":selected.color} as CSSProperties}>●</div>
-      <div className="neural-detail-copy"><span className="neural-kicker">{selected.role} · NEURONE SÉLECTIONNÉ</span><h2>{selected.title}</h2><p>{selected.detail}</p><small>{selected.role==="ENTRÉES"?"Variable fournie au réseau avant le calcul.":selected.role==="COUCHE CACHÉE"?"Rôle théorique de la couche cachée ; les activations réelles sont affichées dans l’inspection d’une rencontre.":"Valeur probabiliste produite par la couche de sortie."}</small></div>
-      <span className="neural-index">N° {neurons.findIndex(n=>n.id===selected.id)+1} / {neurons.length}</span>
+      <div className="neural-detail-icon" style={{"--detail-color":selectedNeuron.color} as CSSProperties}>●</div>
+      <div className="neural-detail-copy"><span className="neural-kicker">{selectedNeuron.role} · NEURONE SÉLECTIONNÉ</span><h2>{selectedNeuron.title}</h2><p>{selectedNeuron.detail}</p><small>{selectedNeuron.role==="ENTRÉES"?"Variable fournie au réseau avant le calcul.":selectedNeuron.role==="COUCHE CACHÉE"?"Rôle théorique de la couche cachée ; les activations réelles sont affichées dans l’inspection d’une rencontre.":"Valeur probabiliste produite par la couche de sortie."}</small></div>
+      <span className="neural-index">N° {displayNeurons.findIndex(n=>n.id===selectedNeuron.id)+1} / {displayNeurons.length}</span>
     </section>
 
     <section className="neural-trace-card">
