@@ -95,10 +95,10 @@ export function NeuralNetworkView() {
   return <div className="neural-page">
     <header className="neural-heading">
       <div><p className="eyebrow">LABORATOIRE D’INTELLIGENCE</p><h1>Réseau neuronal 3D interactif</h1><p className="lead">Faites pivoter le réseau, déplacez votre vue et sélectionnez chaque neurone pour comprendre son rôle.</p></div>
-      <span className="neural-status"><i/> Architecture candidate : 14 — 8/16 — 2/3</span>
+      <span className="neural-status"><i/> Architecture candidate : 14 entrées · 8/16 cachés · sorties selon le sport</span>
     </header>
     <section className="neural-stage-card">
-      <div className="neural-stage-top"><div><span className="neural-kicker">MONEY NEURAL ENGINE</span><h2>Explorez les 33 neurones possibles</h2></div><button className="neural-reset" onClick={reset}>Réinitialiser la vue</button></div>
+      <div className="neural-stage-top"><div><span className="neural-kicker">MONEY NEURAL ENGINE</span><h2>Explorez les neurones du modèle sélectionné</h2></div><button className="neural-reset" onClick={reset}>Réinitialiser la vue</button></div>
       <div className={"neural-stage"+(dragging?" is-dragging":"")} onPointerDown={begin} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} role="application" aria-label="Réseau neuronal interactif. Faire glisser pour tourner et sélectionner un neurone pour afficher son rôle.">
         <div className="neural-grid-floor"/>
         <div className="neural-cube" style={{transform:"rotateY("+rotation.y+"deg) rotateX("+rotation.x+"deg)"}}>
@@ -107,8 +107,10 @@ export function NeuralNetworkView() {
           </svg>
           {layers.map((layer,li)=><div className={"neural-layer neural-layer-"+li} key={layer.title} style={{left:(layer.x/10)+"%",transform:"translateX(-50%) translateZ("+([-105,0,105][li])+"px)"}}>
             <div className="neural-layer-label"><strong>{layer.title}</strong><small>{layer.subtitle}</small></div>
-            {layer.labels.map((item,i)=>{
-              const neuron=neurons.find(n=>n.id===li+"-"+i)!;
+            {(li===1 && trace ? layer.labels.slice(0,trace.hidden.length)
+              : li===2 && trace && trace.outputs.length===2 ? [layer.labels[0],layer.labels[2]]
+              : layer.labels).map((item,i)=>{
+              const neuron:Neuron={id:li+"-"+i,title:item[0],detail:item[1],role:layer.title,color:layer.color,x:layer.x,y:yAt(i,layer.labels.length)};
               const active=selected.id===neuron.id;
               return <button type="button" aria-label={"Examiner "+neuron.title} aria-pressed={active} className={"neural-node-wrap"+(active?" is-selected":"")} key={neuron.id} style={{top:(yAt(i,layer.labels.length)/4.6)+"%"}} onPointerDown={e=>e.stopPropagation()} onClick={()=>setSelected(neuron)}>
                 <span className="neural-node" style={{"--node-color":layer.color} as CSSProperties}><i/></span>
