@@ -65,3 +65,11 @@ def test_brier_scoring_calls_predictor_once_per_observation():
     score = TRAINER.brier(rows, predictor)
     assert score == 0.5
     assert len(calls) == len(rows)
+
+
+def test_future_dated_finished_events_are_excluded_from_training():
+    cutoff = TRAINER.parse_date("2026-12-28T12:00:00Z")
+    past = event("past", "Alpha", "Gamma", "2026-12-20T18:00:00Z", [2, 0])
+    future = event("future", "Alpha", "Beta", "2030-01-01T18:00:00Z", [0, 8])
+    selected = TRAINER.eligible_finished_events([past, future], cutoff)
+    assert [row["id"] for row in selected] == ["past"]
