@@ -104,6 +104,19 @@ export function NeuralNetworkView({initialEventId=null}:{initialEventId?:string|
   const displayEdges=displayLayers.slice(0,-1).flatMap((layer,li)=>layer.labels.flatMap((_,i)=>
     displayLayers[li+1].labels.map((__,j)=>({x1:layer.x+14,y1:yAt(i,layer.labels.length),x2:displayLayers[li+1].x-14,y2:yAt(j,displayLayers[li+1].labels.length),key:li+"-"+i+"-"+j}))));
   const selectedNeuron=displayNeurons.find(n=>n.id===selected.id)??displayNeurons[0];
+  const selectNetworkNeuron=(neuron:Neuron,layerIndex:number,index:number)=>{
+    setSelected(neuron);
+    if(inspection?.status==="active")setTraceNode(layerIndex===0?"input-"+index:layerIndex===1?"hidden-"+(index+1):"output-"+index);
+  };
+  const selectTraceNode=(id:string)=>{
+    setTraceNode(id);
+    const [kind,indexText]=id.split("-");
+    const index=Number(indexText)-(kind==="hidden"?1:0);
+    const layerIndex=kind==="input"?0:kind==="hidden"?1:2;
+    const neuron=displayNeurons.find(item=>item.id===layerIndex+"-"+index);
+    if(neuron)setSelected(neuron);
+  };
+
 
 
   return <div className="neural-page">
@@ -124,7 +137,7 @@ export function NeuralNetworkView({initialEventId=null}:{initialEventId?:string|
             {layer.labels.map((item,i)=>{
               const neuron=displayNeurons.find(n=>n.id===li+"-"+i)!;
               const active=selectedNeuron.id===neuron.id;
-              return <button type="button" aria-label={"Examiner "+neuron.title} aria-pressed={active} className={"neural-node-wrap"+(active?" is-selected":"")} key={neuron.id} style={{top:(yAt(i,layer.labels.length)/4.6)+"%"}} onPointerDown={e=>e.stopPropagation()} onClick={()=>setSelected(neuron)}>
+              return <button type="button" aria-label={"Examiner "+neuron.title} aria-pressed={active} className={"neural-node-wrap"+(active?" is-selected":"")} key={neuron.id} style={{top:(yAt(i,layer.labels.length)/4.6)+"%"}} onPointerDown={e=>e.stopPropagation()} onClick={()=>selectNetworkNeuron(neuron,li,i)}>
                 <span className="neural-node" style={{"--node-color":layer.color} as CSSProperties}><i/></span>
                 <span className="neural-node-label">{item[0]}</span>
               </button>;
@@ -157,7 +170,7 @@ export function NeuralNetworkView({initialEventId=null}:{initialEventId?:string|
         <div className="neural-trace-columns">
           {(["Entrées","Couche cachée","Sorties"] as const).map((group,gi)=>{
             const items=gi===0?traceNodes.filter(n=>n.kind==="Entrée"):gi===1?traceNodes.filter(n=>n.kind==="Caché"):traceNodes.filter(n=>n.kind==="Sortie");
-            return <div className="neural-trace-group" key={group}><h3>{group} <small>{items.length}</small></h3><div className="neural-trace-list">{items.map(n=><button key={n.id} className={activeTraceNode?.id===n.id?"selected":""} onClick={()=>setTraceNode(n.id)}><span>{n.name}</span><b>{n.value.toFixed(4)}</b></button>)}</div></div>;
+            return <div className="neural-trace-group" key={group}><h3>{group} <small>{items.length}</small></h3><div className="neural-trace-list">{items.map(n=><button key={n.id} className={activeTraceNode?.id===n.id?"selected":""} onClick={()=>selectTraceNode(n.id)}><span>{n.name}</span><b>{n.value.toFixed(4)}</b></button>)}</div></div>;
           })}
         </div>
         {activeTraceNode?<div className="neural-trace-detail"><div><span className="neural-kicker">{activeTraceNode.kind} SÉLECTIONNÉ</span><h3>{activeTraceNode.name}</h3><p>Valeur calculée : <b>{activeTraceNode.value.toFixed(6)}</b>{activeTraceNode.bias!==null?(" · biais "+activeTraceNode.bias.toFixed(6)):""}</p></div>
