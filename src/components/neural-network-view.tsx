@@ -6,6 +6,7 @@ import type { CSSProperties, PointerEvent } from "react";
 type Neuron = { id: string; title: string; detail: string; role: string; color: string; x: number; y: number };
 type NeuralDiagnostics = {
   status:string;
+  events:{id:string;sport:string;competition:string;home:string;away:string;startsAt:string}[];
   event:{id:string;sport:string;competition:string;home:string;away:string;startsAt:string}|null;
   trace:{inputs:{name:string;value:number}[];hidden:{activation:number;contributions:number[]}[];outputs:{selection:string;probability:number;contributions:number[]}[]}|null;
   note:string;
@@ -51,16 +52,20 @@ export function NeuralNetworkView() {
   const [selected,setSelected]=useState<Neuron>(neurons[0]);
   const [registry,setRegistry]=useState<NeuralRegistry|null>(null);
   const [diagnostics,setDiagnostics]=useState<NeuralDiagnostics|null>(null);
+  const [selectedEventId,setSelectedEventId]=useState("");
   const [registryLoading,setRegistryLoading]=useState(true);
   useEffect(()=>{
     let active=true;
-    fetch("/api/intelligence/neural",{cache:"no-store"})
+    const endpoint=selectedEventId
+      ? "/api/intelligence/neural?eventId="+encodeURIComponent(selectedEventId)
+      : "/api/intelligence/neural";
+    fetch(endpoint,{cache:"no-store"})
       .then(response=>response.ok?response.json():Promise.reject(new Error("registry unavailable")))
       .then(data=>{if(active){setRegistry(data.registry as NeuralRegistry);setDiagnostics(data as NeuralDiagnostics);}})
       .catch(()=>{if(active)setRegistry(null);})
       .finally(()=>{if(active)setRegistryLoading(false);});
     return()=>{active=false;};
-  },[]);
+  },[selectedEventId]);
   const [rotation,setRotation]=useState({x:3,y:-9});
   const [dragging,setDragging]=useState(false);
   const drag=useRef<{x:number;y:number;rx:number;ry:number}|null>(null);
@@ -149,7 +154,10 @@ export function NeuralNetworkView() {
     </section>
     <section className="neural-registry">
       <div className="neural-live-match">
-        <span className="neural-kicker">TRACE DU PROCHAIN MATCH</span>
+        <span className="neural-kicker">TRACE D’UN MATCH À VENIR</span>
+        <select className="neural-event-select" aria-label="Choisir un match à analyser" value={selectedEventId || diagnostics?.event?.id || ""} onChange={event=>setSelectedEventId(event.target.value)}>
+          {(diagnostics?.events??[]).map(event=><option key={event.id} value={event.id}>{event.home} – {event.away} · {event.sport} · {new Date(event.startsAt).toLocaleString("fr-FR")}</option>)}
+        </select>
         {diagnostics?.event
           ? <strong>{diagnostics.event.home} – {diagnostics.event.away} · {diagnostics.event.competition}</strong>
           : <strong>Aucun match futur disponible dans le snapshot.</strong>}
@@ -209,7 +217,7 @@ export function NeuralNetworkView() {
       .neural-info-card h3{font-size:.95rem;margin:10px 0 7px}.neural-info-card p,.neural-validation p{font-size:.82rem;line-height:1.65;color:var(--muted);margin:0}
       .neural-validation{display:flex;justify-content:space-between;align-items:center;gap:24px;padding:22px}
       .neural-validation>div:first-child{max-width:620px}.neural-validation p{margin-top:9px}
-      .neural-registry{padding:20px}.neural-live-match{padding:13px 14px;margin-bottom:18px;border:1px solid var(--border);border-radius:13px;background:var(--surface-2)}.neural-live-match strong{display:block;margin-top:6px;font-size:.86rem}.neural-live-match p{font-size:.73rem;line-height:1.5;color:var(--muted);margin:6px 0 0}.neural-live-value{margin-top:9px;padding:10px 12px;border-radius:10px;background:var(--surface-2);font-size:.75rem}.neural-live-value strong{color:var(--text)}.neural-contributors{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px;color:var(--muted)}.neural-contributors span{font-size:.68rem}.neural-registry-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.neural-registry-heading h2{font-size:1.05rem;margin:6px 0 0}.neural-registry-count{font-size:.75rem;color:var(--muted);background:var(--surface-2);padding:8px 11px;border-radius:999px}.neural-registry-empty{font-size:.82rem;line-height:1.6;color:var(--muted);padding:12px 0 0}.neural-model-list{display:grid;gap:10px;margin-top:16px}.neural-model-row{display:grid;grid-template-columns:minmax(120px,1fr) auto;gap:8px 12px;padding:13px;border:1px solid var(--border);border-radius:12px}.neural-model-row strong,.neural-model-row small{display:block}.neural-model-row strong{font-size:.84rem;text-transform:capitalize}.neural-model-row small,.neural-model-metrics,.neural-registry-date{font-size:.69rem;color:var(--muted);margin-top:5px}.neural-model-status{align-self:center;font-size:.7rem;padding:6px 9px;border-radius:999px;background:var(--surface-2);color:var(--muted)}.neural-model-status.approved{color:#15966c;background:#15966c18}.neural-model-metrics{grid-column:1/-1;display:flex;gap:12px;flex-wrap:wrap}.neural-registry-date{display:block;margin-top:12px}.neural-validation-state{max-width:300px;min-width:230px;display:grid;grid-template-columns:12px 1fr;gap:8px;align-items:center;padding:14px;border-radius:13px;background:var(--surface-2)}
+      .neural-registry{padding:20px}.neural-live-match{padding:13px 14px;margin-bottom:18px;border:1px solid var(--border);border-radius:13px;background:var(--surface-2)}.neural-event-select{display:block;width:100%;max-width:620px;margin-top:8px;padding:9px 11px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text);font:inherit;font-size:.76rem}.neural-live-match strong{display:block;margin-top:6px;font-size:.86rem}.neural-live-match p{font-size:.73rem;line-height:1.5;color:var(--muted);margin:6px 0 0}.neural-live-value{margin-top:9px;padding:10px 12px;border-radius:10px;background:var(--surface-2);font-size:.75rem}.neural-live-value strong{color:var(--text)}.neural-contributors{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px;color:var(--muted)}.neural-contributors span{font-size:.68rem}.neural-registry-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.neural-registry-heading h2{font-size:1.05rem;margin:6px 0 0}.neural-registry-count{font-size:.75rem;color:var(--muted);background:var(--surface-2);padding:8px 11px;border-radius:999px}.neural-registry-empty{font-size:.82rem;line-height:1.6;color:var(--muted);padding:12px 0 0}.neural-model-list{display:grid;gap:10px;margin-top:16px}.neural-model-row{display:grid;grid-template-columns:minmax(120px,1fr) auto;gap:8px 12px;padding:13px;border:1px solid var(--border);border-radius:12px}.neural-model-row strong,.neural-model-row small{display:block}.neural-model-row strong{font-size:.84rem;text-transform:capitalize}.neural-model-row small,.neural-model-metrics,.neural-registry-date{font-size:.69rem;color:var(--muted);margin-top:5px}.neural-model-status{align-self:center;font-size:.7rem;padding:6px 9px;border-radius:999px;background:var(--surface-2);color:var(--muted)}.neural-model-status.approved{color:#15966c;background:#15966c18}.neural-model-metrics{grid-column:1/-1;display:flex;gap:12px;flex-wrap:wrap}.neural-registry-date{display:block;margin-top:12px}.neural-validation-state{max-width:300px;min-width:230px;display:grid;grid-template-columns:12px 1fr;gap:8px;align-items:center;padding:14px;border-radius:13px;background:var(--surface-2)}
       .neural-validation-state strong{font-size:.78rem}.neural-validation-state small{grid-column:2;color:var(--muted);font-size:.7rem;line-height:1.5}
       @media(max-width:760px){.neural-model-row{grid-template-columns:1fr}.neural-model-metrics{grid-column:auto}.neural-stage{height:410px;margin:12px}.neural-cube{transform-origin:center}.neural-node-label{font-size:.52rem}.neural-layer-label strong{font-size:.57rem}.neural-layer-label small{font-size:.55rem}.neural-info-grid{grid-template-columns:1fr}.neural-validation{display:grid}.neural-validation-state{max-width:none;min-width:0}.neural-legend{gap:10px;font-size:.65rem}.neural-detail{align-items:flex-start}.neural-index{margin-left:auto}}
       @media(prefers-reduced-motion:reduce){.neural-cube{transition:none}}
