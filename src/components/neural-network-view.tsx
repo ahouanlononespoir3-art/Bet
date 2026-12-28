@@ -94,7 +94,7 @@ export function NeuralNetworkView({ approvedModels = [], trainedAt = null }: { a
     </section>
     <section className="neural-validation">
       <div><span className="neural-kicker">GARDE-FOU DE QUALITÉ</span><h2>Le réseau ne prend pas la main sans preuve</h2><p>Le challenger contribue aux prévisions seulement après validation chronologique indépendante, avec au moins 200 observations et un score de Brier suffisamment meilleur que la référence.</p></div>
-      <div className="neural-validation-state"><span className="neural-state-dot"/><strong>{approvedModels.length ? approvedModels.length+" modèle(s) approuvé(s)" : "Aucun modèle entraîné approuvé"}</strong><small>{approvedModels.length ? approvedModels.map(model=>model.sport+" · Brier "+model.validationBrier.toFixed(4)+" / référence "+model.baselineBrier.toFixed(4)+" · "+model.observations+" obs.").join(" ; ") : "Le réseau illustré reste un schéma d’architecture. Aucun poids ni aucune activation réelle ne sont inventés."}</small></div>
+      <div className="neural-validation-state"><span className="neural-state-dot"/><strong>{approvedModels.length ? approvedModels.length+" modèle(s) approuvé(s)" : "Aucun modèle entraîné approuvé"}</strong><small>{approvedModels.length ? approvedModels.map(model=>model.sport+" · Brier "+model.validationBrier.toFixed(4)+" / référence "+model.baselineBrier.toFixed(4)+" · "+model.observations+" obs.").join(" ; ")+(trainedAt ? " · Entraîné le "+new Date(trainedAt).toLocaleString("fr-FR") : "") : "Le réseau illustré reste un schéma d’architecture. Aucun poids ni aucune activation réelle ne sont inventés."}</small></div>
     </section>
     <style jsx>{`
       .neural-page{display:grid;gap:18px;color:var(--text)}
