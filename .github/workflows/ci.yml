@@ -1,9 +1,9 @@
 name: Contrôles qualité
 on:
   push:
-    branches: [main, refonte-v2, feat/interactive-3d-neural-explorer]
+    branches: [main, refonte-v2, feat/interactive-3d-neural-explorer, feat/neural-network-3d-dashboard, fix/neural-training-leakage]
   pull_request:
-    branches: [main, "feat/**"]
+    branches: [main]
 permissions:
   contents: read
 jobs:
