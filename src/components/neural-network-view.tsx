@@ -45,9 +45,6 @@ const neurons: Neuron[] = layers.flatMap((layer,li)=>layer.labels.map((item,i)=>
   id: li+"-"+i, title:item[0], detail:item[1], role:layer.title, color:layer.color,
   x:layer.x, y:yAt(i,layer.labels.length)
 })));
-const edges = layers.slice(0,-1).flatMap((layer,li) => layer.labels.flatMap((_,i) =>
-  layers[li+1].labels.map((__,j)=>({x1:layer.x+14,y1:yAt(i,layer.labels.length),x2:layers[li+1].x-14,y2:yAt(j,layers[li+1].labels.length),key:li+"-"+i+"-"+j}))));
-
 export function NeuralNetworkView() {
   const [selected,setSelected]=useState<Neuron>(neurons[0]);
   const [registry,setRegistry]=useState<NeuralRegistry|null>(null);
@@ -83,6 +80,21 @@ export function NeuralNetworkView() {
   const selectedLayer=Number(selected.id.split("-")[0]);
   const selectedNeuronIndex=Number(selected.id.split("-")[1]);
   const trace=diagnostics?.trace;
+  const visibleLabels=layers.map((layer,li)=>{
+    if(li===1 && trace)return layer.labels.slice(0,trace.hidden.length);
+    if(li===2){
+      const outputCount=trace?.outputs.length??(diagnostics?.event&&!["football","australian-football","rugby","handball"].includes(diagnostics.event.sport)?2:3);
+      return outputCount===2?[layer.labels[0],layer.labels[2]]:layer.labels;
+    }
+    return layer.labels;
+  });
+  const visibleEdges=visibleLabels.slice(0,-1).flatMap((source,pair)=>
+    source.flatMap((_,i)=>visibleLabels[pair+1].map((__,j)=>({
+      pair,from:i,to:j,
+      x1:layers[pair].x+14,y1:yAt(i,source.length),
+      x2:layers[pair+1].x-14,y2:yAt(j,visibleLabels[pair+1].length),
+      key:pair+"-"+i+"-"+j
+    }))));
   const selectedTraceValue=trace
     ? selectedLayer===0 ? trace.inputs[selectedNeuronIndex]?.value
       : selectedLayer===1 ? trace.hidden[selectedNeuronIndex]?.activation
@@ -114,23 +126,19 @@ export function NeuralNetworkView() {
         <div className="neural-grid-floor"/>
         <div className="neural-cube" style={{transform:"rotateY("+rotation.y+"deg) rotateX("+rotation.x+"deg)"}}>
           {[0,1].map(pair=><svg key={pair} className="neural-wires" style={{transform:"translateZ("+([-52.5,52.5][pair])+"px)"}} viewBox="0 0 1000 460" preserveAspectRatio="none" aria-hidden="true">
-            {edges.filter(edge=>edge.key.startsWith(pair+"-")).map(edge=>{
-              const [,from,to]=edge.key.split("-").map(Number);
-              const connected=selectedLayer===0 ? pair===0&&from===selectedNeuronIndex
-                : selectedLayer===1 ? (pair===0&&to===selectedNeuronIndex)||(pair===1&&from===selectedNeuronIndex)
-                : pair===1&&to===selectedNeuronIndex;
+            {visibleEdges.filter(edge=>edge.pair===pair).map(edge=>{
+              const connected=selectedLayer===0 ? pair===0&&edge.from===selectedNeuronIndex
+                : selectedLayer===1 ? (pair===0&&edge.to===selectedNeuronIndex)||(pair===1&&edge.from===selectedNeuronIndex)
+                : pair===1&&edge.to===selectedNeuronIndex;
               return <line key={edge.key} x1={edge.x1} y1={edge.y1} x2={edge.x2} y2={edge.y2} className={"neural-wire"+(connected?" is-active":"")}/>;
             })}
           </svg>)}
           {layers.map((layer,li)=><div className={"neural-layer neural-layer-"+li} key={layer.title} style={{left:(layer.x/10)+"%",transform:"translateX(-50%) translateZ("+([-105,0,105][li])+"px)"}}>
             <div className="neural-layer-label"><strong>{layer.title}</strong><small>{layer.subtitle}</small></div>
-            {(li===1 && trace ? layer.labels.slice(0,trace.hidden.length)
-              : li===2 && ((trace && trace.outputs.length===2) || (!trace && diagnostics?.event && !["football","australian-football","rugby","handball"].includes(diagnostics.event.sport)))
-                ? [layer.labels[0],layer.labels[2]]
-                : layer.labels).map((item,i)=>{
-              const neuron:Neuron={id:li+"-"+i,title:item[0],detail:item[1],role:layer.title,color:layer.color,x:layer.x,y:yAt(i,layer.labels.length)};
+            {visibleLabels[li].map((item,i)=>{
+              const neuron:Neuron={id:li+"-"+i,title:item[0],detail:item[1],role:layer.title,color:layer.color,x:layer.x,y:yAt(i,visibleLabels[li].length)};
               const active=selected.id===neuron.id;
-              return <button type="button" aria-label={"Examiner "+neuron.title} aria-pressed={active} className={"neural-node-wrap"+(active?" is-selected":"")} key={neuron.id} style={{top:(yAt(i,layer.labels.length)/4.6)+"%"}} onPointerDown={e=>e.stopPropagation()} onClick={()=>setSelected(neuron)}>
+              return <button type="button" aria-label={"Examiner "+neuron.title} aria-pressed={active} className={"neural-node-wrap"+(active?" is-selected":"")} key={neuron.id} style={{top:(yAt(i,visibleLabels[li].length)/4.6)+"%"}} onPointerDown={e=>e.stopPropagation()} onClick={()=>setSelected(neuron)}>
                 <span className="neural-node" style={{"--node-color":layer.color} as CSSProperties}><i/></span>
                 <span className="neural-node-label">{item[0]}</span>
               </button>;
