@@ -160,7 +160,8 @@ def main():
         classes=["home","draw","away"] if class_count==3 else ["home","away"]
         base=baseline(train_rows,class_count); base_score=brier(valid_rows,base)
         candidates=[]
-        # Keep the trained topology aligned with the interactive explorer: 14-8-2/3.\n        for hidden in (HIDDEN_SIZE,):
+        # Keep the trained topology aligned with the interactive explorer: 14-8-2/3.
+        for hidden in (HIDDEN_SIZE,):
             for lr in (0.003,0.01):
                 net=train(train_rows,hidden,lr,12,SEED+hidden+int(lr*10000),class_count)
                 score=brier(valid_rows,lambda x,n=net:predict(n,x))
