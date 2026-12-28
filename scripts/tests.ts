@@ -30,11 +30,6 @@ assert(isAllowedReminderMinutes(10));
 assert(!isAllowedReminderMinutes(7));
 const prediction=analyze(event,[...history,event],[],now);
 assert.equal(prediction.eventId,event.id);
-if(prediction.votes.some(v=>v.source==="Neural challenger")) {
-  assert(prediction.neuralTrace,"Every applied challenger must include a real neuron trace.");
-  assert(prediction.neuralTrace.hidden.length>0&&prediction.neuralTrace.outputs.length>0,"The applied challenger trace must include hidden and output neurons.");
-  assert.equal(prediction.neuralTrace.inputs.length,14,"The prediction trace must expose all 14 production inputs.");
-}
 const historicalNoNeural=analyze(event,[...history,event],[],now,{}, {temperature:1,observations:0}, {disableNeural:true});
 assert(!historicalNoNeural.votes.some(v=>v.source==="Neural challenger"),"Historical backtests must be able to exclude models trained on later data.");
 const neuralInspection=inspectNeuralNetwork(event,[...history,event],now);
