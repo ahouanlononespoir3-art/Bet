@@ -103,13 +103,13 @@ export function NeuralNetworkView() {
       <span className="neural-index">N° {neurons.findIndex(n=>n.id===selected.id)+1} / {neurons.length}</span>
     </section>
     <section className="neural-info-grid">
-      <article className="neural-info-card"><span className="neural-info-number">01</span><h3>Entrées sportives</h3><p>Les données historiques décrivent la forme, l'attaque, la défense et les confrontations.</p></article>
-      <article className="neural-info-card"><span className="neural-info-number">02</span><h3>Calculs internes</h3><p>Les neurones cachés combinent les entrées avec des poids optimisés par l'apprentissage.</p></article>
+      <article className="neural-info-card"><span className="neural-info-number">01</span><h3>Entrées sportives</h3><p>Les données historiques décrivent la forme, l&apos;attaque, la défense et les confrontations.</p></article>
+      <article className="neural-info-card"><span className="neural-info-number">02</span><h3>Calculs internes</h3><p>Les neurones cachés combinent les entrées avec des poids optimisés par l&apos;apprentissage.</p></article>
       <article className="neural-info-card"><span className="neural-info-number">03</span><h3>Sorties probabilistes</h3><p>Les sorties donnent les probabilités de résultat (trois pour les sports avec nul, deux sinon), avant comparaison avec le moteur MONEY.</p></article>
     </section>
     <section className="neural-validation">
       <div><span className="neural-kicker">GARDE-FOU DE QUALITÉ</span><h2>Le réseau ne prend pas la main sans preuve</h2><p>Le challenger contribue aux prévisions seulement après validation chronologique indépendante, avec au moins 200 observations et un score de Brier suffisamment meilleur que la référence.</p></div>
-      <div className="neural-validation-state"><span className="neural-state-dot"/><strong>En attente d’un modèle entraîné approuvé</strong><small>La visualisation interactive décrit l'architecture ; elle ne prétend pas qu'un réseau est déjà entraîné ou actif.</small></div>
+      <div className="neural-validation-state"><span className="neural-state-dot"/><strong>En attente d’un modèle entraîné approuvé</strong><small>La visualisation interactive décrit l&apos;architecture ; elle ne prétend pas qu&apos;un réseau est déjà entraîné ou actif.</small></div>
     </section>
     <section className="neural-registry">
       <div className="neural-registry-heading"><div><span className="neural-kicker">ÉTAT RÉEL DE L’APPRENTISSAGE</span><h2>Modèles entraînés et validation indépendante</h2></div><span className="neural-registry-count">{registry?.summary.approvedChallengers ?? 0} challenger(s) approuvé(s)</span></div>
