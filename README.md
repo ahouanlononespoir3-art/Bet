@@ -53,7 +53,17 @@ Toutes les routes lisent le dernier instantané et répondent en JSON.
 
 ## PWA, favoris et notifications
 
-Le site propose l’installation PWA et une page hors ligne. Les favoris restent sur l’appareil. Le service worker peut afficher une notification push reçue. L’inscription et l’envoi automatique exigent un stockage durable et des clés VAPID, encore absents.
+Le site propose l’installation PWA et une page hors ligne. Les favoris restent sur l’appareil. Les rappels push utilisent le service worker, Supabase et une tâche GitHub Actions toutes les cinq minutes ; sans configuration, les rappels locaux restent disponibles lorsque le site est ouvert.
+
+Pour activer les notifications push :
+
+1. Appliquer `supabase/migrations/20261228230000_money_web_push.sql` au projet Supabase.
+2. Générer une paire de clés avec `npx web-push generate-vapid-keys`. Garder la clé privée secrète.
+3. Dans Vercel, définir `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` et `NEXT_PUBLIC_VAPID_PUBLIC_KEY`.
+4. Dans les secrets GitHub, définir `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` et `VAPID_SUBJECT` (par exemple `mailto:admin@example.com`).
+5. Dans les variables GitHub Actions, définir `MONEY_PUSH_ENABLED` à `true`.
+
+Les clés VAPID publique et privée doivent provenir de la même paire. Ne jamais exposer la clé privée ou la clé `service_role` dans le navigateur ou dans Git. L’envoi périodique s’exécute uniquement après activation explicite de la variable GitHub.
 
 ## Import CSV
 

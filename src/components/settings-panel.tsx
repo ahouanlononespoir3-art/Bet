@@ -8,6 +8,13 @@ const THEME_KEY = "money-theme";
 const SIZE_KEY = "money-font-size";
 const DENSITY_KEY = "money-density";
 const REMINDER_KEY = "money-reminder-minutes";
+const PUSH_ENABLED_KEY = "money-push-enabled";
+const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "";
+
+function decodeVapidKey(value: string) {
+  const padded = value.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(value.length / 4) * 4, "=");
+  return Uint8Array.from(atob(padded), character => character.charCodeAt(0));
+}
 
 function announcePreferences() {
   window.dispatchEvent(new Event("money-preferences"));
@@ -19,6 +26,7 @@ export function SettingsPanel() {
   const [density, setDensity] = useState("comfortable");
   const [reminder, setReminder] = useState("10");
   const [permission, setPermission] = useState<NotificationPermission | "unsupported">("default");
+  const [pushEnabled, setPushEnabled] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<InstallPrompt | null>(null);
   const [installed, setInstalled] = useState(false);
   const [message, setMessage] = useState("");
@@ -29,6 +37,15 @@ export function SettingsPanel() {
     setDensity(localStorage.getItem(DENSITY_KEY) || "comfortable");
     setReminder(localStorage.getItem(REMINDER_KEY) || "10");
     setPermission("Notification" in window ? Notification.permission : "unsupported");
+    setPushEnabled(localStorage.getItem(PUSH_ENABLED_KEY) === "true");
+    if ("serviceWorker" in navigator) {
+      void navigator.serviceWorker.getRegistration().then(registration =>
+        registration?.pushManager.getSubscription().then(subscription => {
+          setPushEnabled(Boolean(subscription));
+          localStorage.setItem(PUSH_ENABLED_KEY, subscription ? "true" : "false");
+        }),
+      );
+    }
     setInstalled(window.matchMedia("(display-mode: standalone)").matches || Boolean((navigator as Navigator & { standalone?: boolean }).standalone));
     const capture = (event: Event) => { event.preventDefault(); setInstallPrompt(event as InstallPrompt); };
     const installedEvent = () => { setInstalled(true); setInstallPrompt(null); };
@@ -40,13 +57,77 @@ export function SettingsPanel() {
   function saveTheme(value: ThemeMode) { setTheme(value); localStorage.setItem(THEME_KEY, value); announcePreferences(); }
   function saveSize(value: string) { setFontSize(value); localStorage.setItem(SIZE_KEY, value); announcePreferences(); }
   function saveDensity(value: string) { setDensity(value); localStorage.setItem(DENSITY_KEY, value); announcePreferences(); }
-  function saveReminder(value: string) { setReminder(value); localStorage.setItem(REMINDER_KEY, value); }
+  async function saveReminder(value: string) {
+    setReminder(value);
+    localStorage.setItem(REMINDER_KEY, value);
+    if (!pushEnabled || !("serviceWorker" in navigator)) return;
+    try {
+      const registration = await navigator.serviceWorker.getRegistration();
+      const subscription = await registration?.pushManager.getSubscription();
+      if (subscription) await savePushSubscription(subscription, Number(value));
+    } catch {
+      setMessage("Le délai local est enregistré, mais sa mise à jour push a échoué.");
+    }
+  }
+
+  async function savePushSubscription(subscription: PushSubscription, reminderMinutes: number) {
+    const response = await fetch("/api/push/subscriptions", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ subscription: subscription.toJSON(), reminderMinutes }),
+    });
+    if (!response.ok) throw new Error("Push subscription could not be saved.");
+  }
 
   async function enableNotifications() {
     if (!("Notification" in window)) { setPermission("unsupported"); return; }
     const result = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
     setPermission(result);
-    if (result === "granted") { localStorage.setItem("money-match-alerts-enabled", "true"); setMessage("Les rappels sont autorisés."); }
+    if (result !== "granted") { setMessage("Les notifications n’ont pas été autorisées."); return; }
+    localStorage.setItem("money-match-alerts-enabled", "true");
+    if (!vapidPublicKey || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+      localStorage.setItem(PUSH_ENABLED_KEY, "false");
+      setPushEnabled(false);
+      setMessage("Rappels locaux activés. Les notifications push du serveur ne sont pas configurées.");
+      return;
+    }
+    try {
+      const registration = await navigator.serviceWorker.getRegistration();
+      if (!registration) throw new Error("Service worker unavailable.");
+      const subscription = await registration.pushManager.getSubscription() ?? await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: decodeVapidKey(vapidPublicKey) as BufferSource,
+      });
+      await savePushSubscription(subscription, Number(reminder));
+      localStorage.setItem(PUSH_ENABLED_KEY, "true");
+      setPushEnabled(true);
+      setMessage("Notifications push activées sur cet appareil.");
+    } catch {
+      localStorage.setItem(PUSH_ENABLED_KEY, "false");
+      setPushEnabled(false);
+      setMessage("Rappels locaux activés, mais l’inscription push a échoué.");
+    }
+  }
+
+  async function disableNotifications() {
+    localStorage.setItem("money-match-alerts-enabled", "false");
+    localStorage.setItem(PUSH_ENABLED_KEY, "false");
+    setPushEnabled(false);
+    try {
+      const registration = "serviceWorker" in navigator ? await navigator.serviceWorker.getRegistration() : undefined;
+      const subscription = await registration?.pushManager.getSubscription();
+      if (subscription) {
+        await fetch("/api/push/subscriptions", {
+          method: "DELETE",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ subscription: subscription.toJSON() }),
+        });
+        await subscription.unsubscribe();
+      }
+      setMessage("Notifications et rappels désactivés.");
+    } catch {
+      setMessage("Notifications désactivées sur cet appareil. Le serveur supprimera l’abonnement expiré.");
+    }
   }
   function testNotification() {
     if (!("Notification" in window) || Notification.permission !== "granted") { setMessage("Autorisez d’abord les notifications."); return; }
@@ -72,8 +153,21 @@ export function SettingsPanel() {
     URL.revokeObjectURL(url);
     setMessage("Export des données locales téléchargé.");
   }
-  function resetData() {
+  async function resetData() {
     if (!window.confirm("Effacer les préférences, favoris et rappels enregistrés sur cet appareil ? Cette action ne supprime pas les données du serveur.")) return;
+    try {
+      const registration = "serviceWorker" in navigator ? await navigator.serviceWorker.getRegistration() : undefined;
+      const subscription = await registration?.pushManager.getSubscription();
+      if (subscription) {
+        void fetch("/api/push/subscriptions", {
+          method: "DELETE",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ subscription: subscription.toJSON() }),
+          keepalive: true,
+        });
+        await subscription.unsubscribe();
+      }
+    } catch { /* Continue resetting local preferences if push cleanup is unavailable. */ }
     const keys: string[] = [];
     for (let i = 0; i < localStorage.length; i++) { const key = localStorage.key(i); if (key?.startsWith("money-")) keys.push(key); }
     keys.forEach(key => localStorage.removeItem(key));
@@ -92,16 +186,16 @@ export function SettingsPanel() {
 
     <section className="panel">
       <h2>Notifications de matchs</h2>
-      <p>Recevez un rappel avant le début d’un match. MONEY doit rester ouvert dans un onglet ou une application active.</p>
+      <p>{pushEnabled ? "Les rappels push peuvent arriver même lorsque MONEY est fermé." : "Recevez un rappel avant le début d’un match. Sans configuration push, MONEY doit rester ouvert dans un onglet ou une application active."}</p>
       <div className="settings-control"><label htmlFor="money-reminder-select">Délai du rappel</label><select id="money-reminder-select" value={reminder} onChange={e => saveReminder(e.target.value)}><option value="5">5 minutes avant</option><option value="10">10 minutes avant</option><option value="15">15 minutes avant</option><option value="30">30 minutes avant</option></select></div>
       <div className="settings-actions">
-        <button className="hero-button" type="button" onClick={enableNotifications}>{permission === "granted" ? "Notifications autorisées" : "Autoriser les notifications"}</button>
+        <button className="hero-button" type="button" onClick={enableNotifications}>{pushEnabled ? "Actualiser l’abonnement push" : permission === "granted" ? "Activer les rappels" : "Autoriser les notifications"}</button>
         <button className="settings-secondary" type="button" onClick={testNotification} disabled={permission !== "granted"}>Tester</button>
-        {localStorageSafeEnabled() ? <button className="settings-secondary" type="button" onClick={() => { localStorage.setItem("money-match-alerts-enabled", "false"); setMessage("Rappels désactivés."); }}>Désactiver</button> : null}
+        {localStorageSafeEnabled() ? <button className="settings-secondary" type="button" onClick={disableNotifications}>Désactiver</button> : null}
       </div>
       {permission === "denied" && <p className="settings-note">Les notifications sont bloquées par le navigateur. Autorisez-les dans les paramètres du site.</p>}
       {permission === "unsupported" && <p className="settings-note">Ce navigateur ne prend pas en charge les notifications.</p>}
-      <p className="settings-note">Ce sont des notifications locales, pas des notifications push garanties lorsque le navigateur est fermé.</p>
+      <p className="settings-note">{pushEnabled ? "Les rappels push dépendent de la disponibilité des services du navigateur et des tâches planifiées." : "Sans clés VAPID et stockage serveur configurés, seuls les rappels locaux sont disponibles."}</p>
     </section>
 
     <section className="panel">

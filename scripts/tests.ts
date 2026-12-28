@@ -3,6 +3,7 @@ import { analyze, combinations, learnedTemperature, learnedWeights, settle } fro
 import type { MoneyEvent, Pick, Prediction } from "../src/lib/money/types";
 import { parseCsv } from "../src/lib/money/csv";
 import { mergeEvents, validateFreshSnapshot } from "../src/lib/money/snapshot";
+import { isAllowedPushEndpoint, isAllowedReminderMinutes, isValidPushKey } from "../src/lib/money/web-push";
 import {
   buildEntry, detectDegradation, emptyLedger, ledgerMetrics, ledgerSummary, marketReport,
   modelReport, sealUpcoming, settleLedger, sportReport, type Ledger, type LedgerEntry,
@@ -19,6 +20,14 @@ const history=[
 ];
 const event=football("future","A","B","2024-03-01");
 const now=new Date("2024-02-20T12:00:00Z");
+assert(isAllowedPushEndpoint("https://fcm.googleapis.com/fcm/send/test"));
+assert(isAllowedPushEndpoint("https://updates.push.services.mozilla.com/wpush/v2/test"));
+assert(!isAllowedPushEndpoint("http://fcm.googleapis.com/fcm/send/test"));
+assert(!isAllowedPushEndpoint("https://127.0.0.1/internal"));
+assert(isValidPushKey("A".repeat(40),40));
+assert(!isValidPushKey("invalid key",16));
+assert(isAllowedReminderMinutes(10));
+assert(!isAllowedReminderMinutes(7));
 const prediction=analyze(event,[...history,event],[],now);
 assert.equal(prediction.eventId,event.id);
 assert(prediction.picks.length>=3,"Football should retain the main pick and the verified goal markets.");

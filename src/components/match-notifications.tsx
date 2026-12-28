@@ -10,7 +10,7 @@ export function MatchReminderRunner(){
     let checking=false;
     const check=async()=>{
       try {
-        if(checking||localStorage.getItem(KEY)!=="true"||!("Notification" in window)||Notification.permission!=="granted") return;
+        if(checking||localStorage.getItem(KEY)!=="true"||localStorage.getItem("money-push-enabled")==="true"||!("Notification" in window)||Notification.permission!=="granted") return;
         checking=true;
         const minutes=Math.min(30,Math.max(5,Number(localStorage.getItem(DELAY_KEY)||"10")));
         const response=await fetch("/api/reminders/upcoming",{cache:"no-store"});

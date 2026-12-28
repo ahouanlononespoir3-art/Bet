@@ -30,7 +30,7 @@ Le benchmark est une prévision simple fondée sur la fréquence historique des 
 | Réussite du benchmark fréquence | 53.4 % |
 | Brier multiclasses | 0.5065 (benchmark 0.5325) |
 | Log loss | 0.7669 (benchmark 0.7927) |
-| Données disponibles jusqu’au | 2026-12-25 |
+| Données disponibles jusqu’au | 2026-12-27 |
 
 ## Limites
 
