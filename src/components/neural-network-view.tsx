@@ -9,19 +9,19 @@ type Neuron = { id: string; title: string; detail: string; role: string; color: 
 const layers = [
   { title: "ENTRÉES", subtitle: "14 variables", x: 115, color: "#55a7ff", labels: [
     ["Forme domicile","Points gagnés par l'équipe à domicile sur ses derniers matchs."],
-    ["Buts marqués","Moyenne de buts marqués par l'équipe à domicile."],
-    ["Buts encaissés","Moyenne de buts concédés par l'équipe à domicile."],
-    ["Échantillon domicile","Nombre de matchs récents utilisés pour mesurer la forme."],
+    ["Attaque domicile","Moyenne de buts marqués par l'équipe à domicile, normalisée."],
+    ["Défense domicile","Moyenne de buts encaissés par l'équipe à domicile, normalisée."],
+    ["Échantillon domicile","Nombre de matchs récents utilisés pour mesurer la forme à domicile."],
     ["Forme extérieur","Points récents obtenus par l'équipe visiteuse."],
-    ["Attaque extérieur","Moyenne de buts marqués par l'équipe visiteuse."],
-    ["Défense extérieur","Moyenne de buts encaissés par l'équipe visiteuse."],
-    ["Différence de forme","Écart de forme entre les deux équipes."],
-    ["Différence d'attaque","Attaque domicile comparée à la défense adverse."],
-    ["Différence de défense","Attaque visiteuse comparée à la défense domicile."],
+    ["Attaque extérieur","Moyenne de buts marqués par l'équipe visiteuse, normalisée."],
+    ["Défense extérieur","Moyenne de buts encaissés par l'équipe visiteuse, normalisée."],
+    ["Échantillon extérieur","Nombre de matchs récents utilisés pour mesurer la forme extérieure."],
+    ["Différence de forme","Écart des points récents normalisés entre les deux équipes."],
+    ["Attaque domicile vs défense extérieure","Force offensive domicile comparée à la défense visiteuse."],
+    ["Attaque extérieure vs défense domicile","Force offensive visiteuse comparée à la défense domicile."],
     ["Confrontations directes","Part des confrontations favorables à l'équipe domicile."],
     ["Échantillon H2H","Nombre de confrontations directes disponibles."],
-    ["Historique de ligue","Profondeur des résultats historiques de la compétition."],
-    ["Contexte de forme","Écart de forme normalisé entre les deux équipes, calculé sur leurs résultats récents."]
+    ["Historique de ligue","Profondeur des résultats historiques de la compétition."]
   ] },
   { title: "COUCHE CACHÉE", subtitle: "8 neurones · tanh", x: 500, color: "#35c995", labels: Array.from({length:8},(_,i)=>["Neurone caché "+(i+1),"Combine plusieurs signaux pondérés. La fonction tanh transforme leur somme en activation non linéaire."] as const) },
   { title: "SORTIES", subtitle: "2 ou 3 probabilités", x: 885, color: "#f1b85b", labels: [
