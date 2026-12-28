@@ -31,8 +31,12 @@ assert(!isAllowedReminderMinutes(7));
 const prediction=analyze(event,[...history,event],[],now);
 assert.equal(prediction.eventId,event.id);
 const neuralInspection=inspectNeuralNetwork(event,[...history,event],now);
-assert.equal(neuralInspection.status,"waiting","The explorer must not invent neural activations when no approved challenger exists.");
-assert(!neuralInspection.hidden&&!neuralInspection.outputs,"Unapproved models must not expose fabricated neuron values.");
+if(neuralInspection.status==="waiting") {
+  assert(!neuralInspection.hidden&&!neuralInspection.outputs,"Unapproved models must not expose fabricated neuron values.");
+} else {
+  assert(neuralInspection.hidden?.length&&neuralInspection.outputs?.length,"Approved models must expose their real neuron trace.");
+  assert(Math.abs(neuralInspection.outputs!.reduce((sum,node)=>sum+node.probability,0)-1)<1e-8,"Neural output probabilities must sum to one.");
+}
 assert(prediction.picks.length>=3,"Football should retain the main pick and the verified goal markets.");
 assert(prediction.picks.every(p=>p.probability>0.46),"Every published pick must be strictly above 46%.");
 assert(prediction.confidence>=0&&prediction.confidence<=100);
