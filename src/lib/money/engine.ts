@@ -49,6 +49,65 @@ function neuralProbabilities(event:MoneyEvent, past:MoneyEvent[]): number[] | nu
 }
 
 
+export type NeuralInspection = {
+  status: "active" | "waiting";
+  reason: string;
+  sport: MoneyEvent["sport"];
+  architecture?: { inputSize:number; hiddenSize:number; outputSize:number; classes:string[] };
+  metrics?: { observations:number; validationBrier:number; baselineBrier:number; improvement:number };
+  inputs?: { name:string; value:number }[];
+  hidden?: { index:number; bias:number; activation:number; weights:number[] }[];
+  outputs?: { name:string; bias:number; logit:number; probability:number; weights:number[] }[];
+};
+const NEURAL_FEATURE_NAMES = [
+  "Forme domicile","Attaque domicile","Défense domicile","Échantillon domicile",
+  "Forme extérieur","Attaque extérieur","Défense extérieur","Échantillon extérieur",
+  "Différence de forme","Attaque domicile vs défense extérieure",
+  "Attaque extérieure vs défense domicile","Taux H2H domicile",
+  "Échantillon H2H","Profondeur historique"
+];
+export function inspectNeuralNetwork(event:MoneyEvent, history:MoneyEvent[], now=new Date()):NeuralInspection {
+  const cutoff=Math.min(now.getTime(),Date.parse(event.startsAt));
+  const past=history.filter(e=>e.id!==event.id&&e.sport===event.sport&&e.competition===event.competition&&
+    e.status==="finished"&&e.score&&Date.parse(e.startsAt)<cutoff&&
+    (e.timeKnown?Date.parse(e.startsAt)+4*3600000<cutoff:Date.parse(e.startsAt)+86400000<cutoff))
+    .sort((a,b)=>Date.parse(b.startsAt)-Date.parse(a.startsAt));
+  const entry=learnedModels[event.sport+":result"], net=entry?.network;
+  const waiting=(reason:string):NeuralInspection=>({status:"waiting",reason,sport:event.sport});
+  if(entry?.status!=="challenger-approved"||!net) return waiting("Aucun challenger neuronal approuvé pour ce sport. L'incumbent MONEY reste utilisé.");
+  if((entry.observations??0)<200||!Number.isFinite(entry.validationBrier)||!Number.isFinite(entry.baselineBrier)||
+    (entry.validationBrier as number)>=(entry.baselineBrier as number)*.98)
+    return waiting("Le candidat ne satisfait plus les critères de validation indépendants.");
+  const stats=(team:string)=>{
+    const rows=past.filter(e=>e.home===team||e.away===team).slice(0,12);
+    if(!rows.length)return[.5,0,0,0];
+    let pts=0,gf=0,ga=0;
+    for(const e of rows){const home=e.home===team,own=e.score![home?0:1],opp=e.score![home?1:0];gf+=own;ga+=opp;pts+=own===opp?1:own>opp?3:0;}
+    return[pts/(rows.length*3),gf/rows.length/4,ga/rows.length/4,Math.min(rows.length,12)/12];
+  };
+  const hs=stats(event.home),as=stats(event.away);
+  const h2h=past.filter(e=>e.home!==e.away&&((e.home===event.home&&e.away===event.away)||(e.home===event.away&&e.away===event.home))).slice(0,8);
+  const h2hHome=h2h.map(e=>{const winner=e.score![0]>e.score![1]?"home":e.score![0]<e.score![1]?"away":"draw";return winner==="draw"?.5:((winner==="home"&&e.home===event.home)||(winner==="away"&&e.away===event.home)?1:0);});
+  const x=[...hs,...as,hs[0]-as[0],hs[1]-as[2],as[1]-hs[2],h2hHome.length?h2hHome.reduce((a,b)=>a+b,0)/h2hHome.length:.5,Math.min(h2h.length,8)/8,Math.min(past.length,100)/100];
+  const classNames=sports[event.sport].draw?["Victoire domicile","Match nul","Victoire extérieur"]:["Victoire domicile","Victoire extérieur"];
+  const shapeOk=entry.architecture?.inputSize===x.length&&net.w1.length===net.b1.length&&net.w1.every(row=>row.length===x.length)&&
+    net.w2.length===classNames.length&&net.b2.length===classNames.length&&net.w2.every(row=>row.length===net.w1.length)&&
+    [...net.w1.flat(),...net.b1,...net.w2.flat(),...net.b2].every(Number.isFinite);
+  if(!shapeOk)return waiting("Architecture du modèle incompatible avec les variables de cette rencontre.");
+  const hidden=net.w1.map((row,i)=>({index:i+1,bias:net.b1[i],activation:Math.tanh(row.reduce((sum,w,j)=>sum+w*x[j],net.b1[i])),weights:row}));
+  const logits=net.w2.map((row,i)=>row.reduce((sum,w,j)=>sum+w*hidden[j].activation,net.b2[i]));
+  const max=Math.max(...logits),ex=logits.map(v=>Math.exp(Math.max(-40,Math.min(40,v-max)))),sum=ex.reduce((a,b)=>a+b,0);
+  if(!Number.isFinite(sum)||sum<=0)return waiting("Calcul neuronal invalide : sortie non finie.");
+  return {status:"active",reason:"Activations et poids calculés à partir du modèle approuvé et de l'historique antérieur au coup d'envoi.",sport:event.sport,
+    architecture:{inputSize:x.length,hiddenSize:hidden.length,outputSize:classNames.length,classes:classNames},
+    metrics:{observations:entry.observations!,validationBrier:entry.validationBrier!,baselineBrier:entry.baselineBrier!,improvement:1-entry.validationBrier!/entry.baselineBrier!},
+    inputs:x.map((value,i)=>({name:NEURAL_FEATURE_NAMES[i],value})),
+    hidden,
+    outputs:classNames.map((name,i)=>({name,bias:net.b2[i],logit:logits[i],probability:ex[i]/sum,weights:net.w2[i]}))
+  };
+}
+
+
 // Sport-specific priors: Elo home advantage and form/Elo blend are deliberately
 // different by sport. Tennis and table tennis use neutral-court Elo by default.
 const SPORT_MODEL_CONFIG: Record<MoneyEvent["sport"], {homeAdvantage:number; formWeight:number; eloWeight:number; confidenceCap:number}> = {
