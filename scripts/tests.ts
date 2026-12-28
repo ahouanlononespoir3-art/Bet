@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { analyze, combinations, learnedTemperature, learnedWeights, settle } from "../src/lib/money/engine";
+import { analyze, combinations, inspectNeuralNetwork, learnedTemperature, learnedWeights, settle } from "../src/lib/money/engine";
 import type { MoneyEvent, Pick, Prediction } from "../src/lib/money/types";
 import { parseCsv } from "../src/lib/money/csv";
 import { mergeEvents, validateFreshSnapshot } from "../src/lib/money/snapshot";
@@ -30,6 +30,9 @@ assert(isAllowedReminderMinutes(10));
 assert(!isAllowedReminderMinutes(7));
 const prediction=analyze(event,[...history,event],[],now);
 assert.equal(prediction.eventId,event.id);
+const neuralInspection=inspectNeuralNetwork(event,[...history,event],now);
+assert.equal(neuralInspection.status,"waiting","The explorer must not invent neural activations when no approved challenger exists.");
+assert(!neuralInspection.hidden&&!neuralInspection.outputs,"Unapproved models must not expose fabricated neuron values.");
 assert(prediction.picks.length>=3,"Football should retain the main pick and the verified goal markets.");
 assert(prediction.picks.every(p=>p.probability>0.46),"Every published pick must be strictly above 46%.");
 assert(prediction.confidence>=0&&prediction.confidence<=100);
