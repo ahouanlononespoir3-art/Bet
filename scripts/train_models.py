@@ -48,8 +48,14 @@ def outcome(event):
 def feature_vector(event, history):
     home, away = event.get("home"), event.get("away")
     sport = event.get("sport")
-    prior = [e for e in history if e.get("status") == "finished" and e.get("score")
-             and parse_date(e.get("startsAt", "")) < parse_date(event.get("startsAt", ""))]
+    target_kickoff = parse_date(event.get("startsAt", ""))
+    prior = [
+        e for e in history
+        if e.get("status") == "finished" and e.get("score")
+        and parse_date(e.get("startsAt", "")) < target_kickoff
+        and parse_date(e.get("startsAt", "")) +
+            (4 * 3600 if e.get("timeKnown") else 24 * 3600) < target_kickoff
+    ]
     def team_stats(team):
         rows = [e for e in prior if team in (e.get("home"), e.get("away"))][-12:]
         if not rows:
