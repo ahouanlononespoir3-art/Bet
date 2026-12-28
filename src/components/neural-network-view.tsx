@@ -137,9 +137,9 @@ export function NeuralNetworkView() {
           </select>
         </label>
       </div>
-      {inspectionLoading?<p className="neural-muted">Calcul de l'inspection…</p>:null}
+      {inspectionLoading?<p className="neural-muted">Calcul de l&apos;inspection…</p>:null}
       {inspectionError?<p className="neural-error">{inspectionError}</p>:null}
-      {inspection?.status==="waiting"?<div className="neural-waiting"><strong>Pas encore de calcul neuronal réel pour cette rencontre</strong><p>{inspection.reason}</p><small>Le moteur MONEY continue d'utiliser ses modèles validés. Aucune activation fictive n'est affichée.</small></div>:null}
+      {inspection?.status==="waiting"?<div className="neural-waiting"><strong>Pas encore de calcul neuronal réel pour cette rencontre</strong><p>{inspection.reason}</p><small>Le moteur MONEY continue d&apos;utiliser ses modèles validés. Aucune activation fictive n&apos;est affichée.</small></div>:null}
       {inspection?.status==="active"&&inspection.metrics?<>
         <div className="neural-live-metrics"><span><b>{inspection.architecture?.inputSize}–{inspection.architecture?.hiddenSize}–{inspection.architecture?.outputSize}</b> Architecture réelle</span><span><b>{inspection.metrics.observations}</b> observations</span><span><b>{inspection.metrics.validationBrier.toFixed(4)}</b> Brier validation</span><span><b>{(inspection.metrics.improvement*100).toFixed(1)} %</b> amélioration vs référence</span></div>
         <div className="neural-trace-columns">
@@ -149,19 +149,19 @@ export function NeuralNetworkView() {
           })}
         </div>
         {activeTraceNode?<div className="neural-trace-detail"><div><span className="neural-kicker">{activeTraceNode.kind} SÉLECTIONNÉ</span><h3>{activeTraceNode.name}</h3><p>Valeur calculée : <b>{activeTraceNode.value.toFixed(6)}</b>{activeTraceNode.bias!==null?(" · biais "+activeTraceNode.bias.toFixed(6)):""}</p></div>
-          {activeTraceNode.weights.length>0?<div className="neural-weight-list"><strong>Poids entrants ({activeTraceNode.weights.length})</strong><div>{activeTraceNode.weights.map((w,i)=><span key={i}>w{i+1}: {w.toFixed(5)}</span>)}</div></div>:<small>Un neurone d'entrée reçoit directement une variable issue des données historiques.</small>}
+          {activeTraceNode.weights.length>0?<div className="neural-weight-list"><strong>Poids entrants ({activeTraceNode.weights.length})</strong><div>{activeTraceNode.weights.map((w,i)=><span key={i}>w{i+1}: {w.toFixed(5)}</span>)}</div></div>:<small>Un neurone d&apos;entrée reçoit directement une variable issue des données historiques.</small>}
         </div>:null}
       </>:null}
     </section>
 
     <section className="neural-info-grid">
-      <article className="neural-info-card"><span className="neural-info-number">01</span><h3>Entrées sportives</h3><p>Les données historiques décrivent la forme, l'attaque, la défense et les confrontations.</p></article>
+      <article className="neural-info-card"><span className="neural-info-number">01</span><h3>Entrées sportives</h3><p>Les données historiques décrivent la forme, l&apos;attaque, la défense et les confrontations.</p></article>
       <article className="neural-info-card"><span className="neural-info-number">02</span><h3>Calculs internes</h3><p>Dans un modèle entraîné, les neurones cachés combinent les entrées avec des poids appris. Les valeurs réelles sont affichées séparément lorsque le challenger est approuvé.</p></article>
       <article className="neural-info-card"><span className="neural-info-number">03</span><h3>Sorties probabilistes</h3><p>Les sorties donnent les probabilités de résultat (trois pour les sports avec nul, deux sinon), avant comparaison avec le moteur MONEY.</p></article>
     </section>
     <section className="neural-validation">
       <div><span className="neural-kicker">GARDE-FOU DE QUALITÉ</span><h2>Le réseau ne prend pas la main sans preuve</h2><p>Le challenger contribue aux prévisions seulement après validation chronologique indépendante, avec au moins 200 observations et un score de Brier suffisamment meilleur que la référence.</p></div>
-      <div className="neural-validation-state"><span className={"neural-state-dot"+(inspection?.status==="active"?" is-active":"")}/><strong>{inspection?.status==="active"?"Challenger approuvé · inspection réelle disponible":"En attente d’un modèle entraîné approuvé"}</strong><small>{inspection?.status==="active"?"Les poids et activations affichés proviennent du challenger validé pour la rencontre sélectionnée.":"La visualisation 3D reste pédagogique tant qu'aucun challenger n'a passé les contrôles de validation."}</small></div>
+      <div className="neural-validation-state"><span className={"neural-state-dot"+(inspection?.status==="active"?" is-active":"")}/><strong>{inspection?.status==="active"?"Challenger approuvé · inspection réelle disponible":"En attente d’un modèle entraîné approuvé"}</strong><small>{inspection?.status==="active"?"Les poids et activations affichés proviennent du challenger validé pour la rencontre sélectionnée.":"La visualisation 3D reste pédagogique tant qu&apos;aucun challenger n'a passé les contrôles de validation."}</small></div>
     </section>
     <style jsx>{`
       .neural-page{display:grid;gap:18px;color:var(--text)}
