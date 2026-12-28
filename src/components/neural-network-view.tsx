@@ -1,10 +1,11 @@
 "use client";
 
 import { useRef, useState } from "react";
+import type { CSSProperties, PointerEvent } from "react";
 
 type Neuron = { id: string; title: string; detail: string; role: string; color: string; x: number; y: number };
 const layers = [
-  { title: "ENTRÉES", subtitle: "13 variables", x: 115, color: "#55a7ff", labels: [
+  { title: "ENTRÉES", subtitle: "14 variables", x: 115, color: "#55a7ff", labels: [
     ["Forme domicile","Points gagnés par l'équipe à domicile sur ses derniers matchs."],
     ["Buts marqués","Moyenne de buts marqués par l'équipe à domicile."],
     ["Buts encaissés","Moyenne de buts concédés par l'équipe à domicile."],
@@ -17,9 +18,10 @@ const layers = [
     ["Différence de défense","Attaque visiteuse comparée à la défense domicile."],
     ["Confrontations directes","Part des confrontations favorables à l'équipe domicile."],
     ["Échantillon H2H","Nombre de confrontations directes disponibles."],
-    ["Historique de ligue","Profondeur des résultats historiques de la compétition."]
+    ["Historique de ligue","Profondeur des résultats historiques de la compétition."],
+    ["Contexte de forme","Écart de forme normalisé entre les deux équipes, calculé sur leurs résultats récents."]
   ] },
-  { title: "COUCHE CACHÉE", subtitle: "8 neurones · tanh", x: 500, color: "#35c995", labels: Array.from({length:8},(_,i)=>["Neurone caché "+(i+1),"Combine les variables d'entrée à l'aide de poids appris pendant l'entraînement. Son activation tanh transmet une valeur comprise entre -1 et 1."][i===-1?0:0] as string).map((v,i)=>["Neurone caché "+(i+1),"Combine plusieurs signaux d'entrée pondérés. La fonction tanh transforme leur somme en activation non linéaire."]) },
+  { title: "COUCHE CACHÉE", subtitle: "8 neurones · tanh", x: 500, color: "#35c995", labels: Array.from({length:8},(_,i)=>["Neurone caché "+(i+1),"Combine plusieurs signaux pondérés. La fonction tanh transforme leur somme en activation non linéaire."] as const) },
   { title: "SORTIES", subtitle: "3 probabilités", x: 885, color: "#f1b85b", labels: [
     ["Victoire domicile","Probabilité estimée que l'équipe à domicile gagne."],
     ["Match nul","Probabilité estimée que la rencontre se termine à égalité."],
@@ -39,12 +41,12 @@ export function NeuralNetworkView() {
   const [rotation,setRotation]=useState({x:3,y:-9});
   const [dragging,setDragging]=useState(false);
   const drag=useRef<{x:number;y:number;rx:number;ry:number}|null>(null);
-  const begin=(e:React.PointerEvent<HTMLDivElement>)=>{
+  const begin=(e:PointerEvent<HTMLDivElement>)=>{
     if((e.target as HTMLElement).closest("button")) return;
     drag.current={x:e.clientX,y:e.clientY,rx:rotation.x,ry:rotation.y};
     setDragging(true); e.currentTarget.setPointerCapture(e.pointerId);
   };
-  const move=(e:React.PointerEvent<HTMLDivElement>)=>{
+  const move=(e:PointerEvent<HTMLDivElement>)=>{
     if(!drag.current) return;
     setRotation({x:Math.max(-55,Math.min(55,drag.current.rx+(e.clientY-drag.current.y)*.35)),y:Math.max(-65,Math.min(65,drag.current.ry+(e.clientX-drag.current.x)*.4))});
   };
@@ -53,23 +55,23 @@ export function NeuralNetworkView() {
   return <div className="neural-page">
     <header className="neural-heading">
       <div><p className="eyebrow">LABORATOIRE D’INTELLIGENCE</p><h1>Réseau neuronal 3D interactif</h1><p className="lead">Faites pivoter le réseau, déplacez votre vue et sélectionnez chaque neurone pour comprendre son rôle.</p></div>
-      <span className="neural-status"><i/> Architecture 13 — 8 — 3</span>
+      <span className="neural-status"><i/> Architecture 14 — 8 — 2/3</span>
     </header>
     <section className="neural-stage-card">
-      <div className="neural-stage-top"><div><span className="neural-kicker">MONEY NEURAL ENGINE</span><h2>Explorez les 24 neurones</h2></div><button className="neural-reset" onClick={reset}>Réinitialiser la vue</button></div>
+      <div className="neural-stage-top"><div><span className="neural-kicker">MONEY NEURAL ENGINE</span><h2>Explorez les 25 neurones</h2></div><button className="neural-reset" onClick={reset}>Réinitialiser la vue</button></div>
       <div className={"neural-stage"+(dragging?" is-dragging":"")} onPointerDown={begin} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} role="application" aria-label="Réseau neuronal interactif. Faire glisser pour tourner et sélectionner un neurone pour afficher son rôle.">
         <div className="neural-grid-floor"/>
         <div className="neural-cube" style={{transform:"rotateY("+rotation.y+"deg) rotateX("+rotation.x+"deg)"}}>
           <svg className="neural-wires" viewBox="0 0 1000 460" preserveAspectRatio="none" aria-hidden="true">
             {edges.map(edge=><line key={edge.key} x1={edge.x1} y1={edge.y1} x2={edge.x2} y2={edge.y2} className="neural-wire"/>)}
           </svg>
-          {layers.map((layer,li)=><div className={"neural-layer neural-layer-"+li} key={layer.title} style={{left:(layer.x/10)+"%"}}>
+          {layers.map((layer,li)=><div className={"neural-layer neural-layer-"+li} key={layer.title} style={{left:(layer.x/10)+"%",transform:"translateX(-50%) translateZ("+([-105,0,105][li])+"px)"}}>
             <div className="neural-layer-label"><strong>{layer.title}</strong><small>{layer.subtitle}</small></div>
             {layer.labels.map((item,i)=>{
               const neuron=neurons.find(n=>n.id===li+"-"+i)!;
               const active=selected.id===neuron.id;
               return <button type="button" aria-label={"Examiner "+neuron.title} aria-pressed={active} className={"neural-node-wrap"+(active?" is-selected":"")} key={neuron.id} style={{top:(yAt(i,layer.labels.length)/4.6)+"%"}} onPointerDown={e=>e.stopPropagation()} onClick={()=>setSelected(neuron)}>
-                <span className="neural-node" style={{"--node-color":layer.color} as React.CSSProperties}><i/></span>
+                <span className="neural-node" style={{"--node-color":layer.color} as CSSProperties}><i/></span>
                 <span className="neural-node-label">{item[0]}</span>
               </button>;
             })}
@@ -80,14 +82,14 @@ export function NeuralNetworkView() {
       <div className="neural-legend"><span><i className="input-dot"/> Variables historiques</span><span><i className="hidden-dot"/> Calculs internes</span><span><i className="output-dot"/> Probabilités finales</span></div>
     </section>
     <section className="neural-detail" aria-live="polite">
-      <div className="neural-detail-icon" style={{"--detail-color":selected.color} as React.CSSProperties}>●</div>
+      <div className="neural-detail-icon" style={{"--detail-color":selected.color} as CSSProperties}>●</div>
       <div className="neural-detail-copy"><span className="neural-kicker">{selected.role} · NEURONE SÉLECTIONNÉ</span><h2>{selected.title}</h2><p>{selected.detail}</p><small>{selected.role==="ENTRÉES"?"Variable fournie au réseau avant le calcul.":selected.role==="COUCHE CACHÉE"?"Activation interne issue des poids appris par rétropropagation.":"Valeur probabiliste produite par la couche de sortie."}</small></div>
       <span className="neural-index">N° {neurons.findIndex(n=>n.id===selected.id)+1} / {neurons.length}</span>
     </section>
     <section className="neural-info-grid">
       <article className="neural-info-card"><span className="neural-info-number">01</span><h3>Entrées sportives</h3><p>Les données historiques décrivent la forme, l'attaque, la défense et les confrontations.</p></article>
       <article className="neural-info-card"><span className="neural-info-number">02</span><h3>Calculs internes</h3><p>Les neurones cachés combinent les entrées avec des poids optimisés par l'apprentissage.</p></article>
-      <article className="neural-info-card"><span className="neural-info-number">03</span><h3>Sorties probabilistes</h3><p>Les trois sorties donnent les probabilités avant comparaison avec le moteur MONEY.</p></article>
+      <article className="neural-info-card"><span className="neural-info-number">03</span><h3>Sorties probabilistes</h3><p>Les sorties donnent les probabilités de résultat (trois pour les sports avec nul, deux sinon), avant comparaison avec le moteur MONEY.</p></article>
     </section>
     <section className="neural-validation">
       <div><span className="neural-kicker">GARDE-FOU DE QUALITÉ</span><h2>Le réseau ne prend pas la main sans preuve</h2><p>Le challenger contribue aux prévisions seulement après validation chronologique indépendante, avec au moins 200 observations et un score de Brier suffisamment meilleur que la référence.</p></div>
