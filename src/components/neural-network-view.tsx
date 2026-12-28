@@ -10,8 +10,8 @@ type NeuralInspectionData = {
   architecture?:{inputSize:number;hiddenSize:number;outputSize:number;classes:string[]};
   metrics?:{observations:number;validationBrier:number;baselineBrier:number;improvement:number};
   inputs?:{name:string;value:number}[];
-  hidden?:{index:number;bias:number;activation:number;weights:number[];contributions:number[]}[];
-  outputs?:{name:string;bias:number;logit:number;probability:number;weights:number[];contributions:number[]}[];
+  hidden?:{index:number;bias:number;activation:number;weights:number[];contributions:number[];signals:number[]}[];
+  outputs?:{name:string;bias:number;logit:number;probability:number;weights:number[];contributions:number[];signals:number[]}[];
 };
 
 type Neuron = { id: string; title: string; detail: string; role: string; color: string; x: number; y: number };
@@ -88,8 +88,8 @@ export function NeuralNetworkView() {
     return()=>{cancelled=true;};
   },[matchId]);
   const traceNodes=inspection?.status==="active"?[
-    ...(inspection.inputs??[]).map((n,i)=>({id:"input-"+i,kind:"Entrée",name:n.name,value:n.value,weights:[] as number[],contributions:[] as number[],bias:null as number|null})),
-    ...(inspection.hidden??[]).map(n=>({id:"hidden-"+n.index,kind:"Caché",name:"Neurone caché "+n.index,value:n.activation,weights:n.weights,contributions:n.contributions,bias:n.bias})),
+    ...(inspection.inputs??[]).map((n,i)=>({id:"input-"+i,kind:"Entrée",name:n.name,value:n.value,weights:[] as number[],contributions:[] as number[],signals:[] as number[],bias:null as number|null})),
+    ...(inspection.hidden??[]).map(n=>({id:"hidden-"+n.index,kind:"Caché",name:"Neurone caché "+n.index,value:n.activation,weights:n.weights,contributions:n.contributions,signals:n.signals,bias:n.bias})),
     ...(inspection.outputs??[]).map((n,i)=>({id:"output-"+i,kind:"Sortie",name:n.name,value:n.probability,weights:n.weights,contributions:n.contributions,bias:n.bias}))
   ]:[];
   const activeTraceNode=traceNodes.find(n=>n.id===traceNode)??traceNodes[0];
@@ -149,7 +149,7 @@ export function NeuralNetworkView() {
           })}
         </div>
         {activeTraceNode?<div className="neural-trace-detail"><div><span className="neural-kicker">{activeTraceNode.kind} SÉLECTIONNÉ</span><h3>{activeTraceNode.name}</h3><p>Valeur calculée : <b>{activeTraceNode.value.toFixed(6)}</b>{activeTraceNode.bias!==null?(" · biais "+activeTraceNode.bias.toFixed(6)):""}</p></div>
-          {activeTraceNode.weights.length>0?<div className="neural-weight-list"><strong>Connexions entrantes · poids × signal</strong><div>{activeTraceNode.weights.map((w,i)=><span key={i}>w{i+1} {w.toFixed(5)} × signal {activeTraceNode.contributions[i]!==undefined?(activeTraceNode.contributions[i]/(Math.abs(w)>1e-12?w:1)).toFixed(4):"—"} = {activeTraceNode.contributions[i]?.toFixed(5)??"—"}</span>)}</div></div>:<small>Un neurone d&apos;entrée reçoit directement une variable issue des données historiques.</small>}
+          {activeTraceNode.weights.length>0?<div className="neural-weight-list"><strong>Connexions entrantes · poids × signal</strong><div>{activeTraceNode.weights.map((w,i)=><span key={i}>w{i+1} {w.toFixed(5)} × signal {activeTraceNode.signals[i]?.toFixed(4)??"—"} = {activeTraceNode.contributions[i]?.toFixed(5)??"—"}</span>)}</div></div>:<small>Un neurone d&apos;entrée reçoit directement une variable issue des données historiques.</small>}
         </div>:null}
       </>:null}
     </section>
