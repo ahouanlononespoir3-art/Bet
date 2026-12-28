@@ -98,7 +98,14 @@ def train(rows, hidden, lr, epochs, seed, class_count):
 
 def brier(rows, predictor):
     if not rows: return None
-    return sum(sum((predictor(x)[j]-(1 if y==j else 0))**2 for j in range(len(predictor(x)))) for x,y in rows)/len(rows)
+    total = 0.0
+    for x, y in rows:
+        probabilities = predictor(x)
+        if not probabilities or y < 0 or y >= len(probabilities):
+            return None
+        total += sum((probabilities[j] - (1.0 if y == j else 0.0)) ** 2
+                     for j in range(len(probabilities)))
+    return total / len(rows)
 
 def baseline(train_rows, class_count):
     counts=[1]*class_count
