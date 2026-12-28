@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import type { CSSProperties, PointerEvent } from "react";
+import type { NeuralTrace } from "@/lib/money/types";
 
 type ApprovedModel = { sport: string; observations: number; validationBrier: number; baselineBrier: number; inputSize: number; hiddenSize: number; outputSize: number };
 type Neuron = { id: string; title: string; detail: string; role: string; color: string; x: number; y: number };
@@ -37,7 +38,7 @@ const neurons: Neuron[] = layers.flatMap((layer,li)=>layer.labels.map((item,i)=>
 const edges = layers.slice(0,-1).flatMap((layer,li) => layer.labels.flatMap((_,i) =>
   layers[li+1].labels.map((__,j)=>({x1:layer.x+14,y1:yAt(i,layer.labels.length),x2:layers[li+1].x-14,y2:yAt(j,layers[li+1].labels.length),key:li+"-"+i+"-"+j}))));
 
-export function NeuralNetworkView({ approvedModels = [], trainedAt = null }: { approvedModels?: ApprovedModel[]; trainedAt?: string | null }) {
+export function NeuralNetworkView({ approvedModels = [], trainedAt = null, activeTrace = null, activeMatchLabel = null }: { approvedModels?: ApprovedModel[]; trainedAt?: string | null; activeTrace?: NeuralTrace | null; activeMatchLabel?: string | null }) {
   const [selected,setSelected]=useState<Neuron>(neurons[0]);
   const [rotation,setRotation]=useState({x:3,y:-9});
   const [dragging,setDragging]=useState(false);
@@ -53,13 +54,16 @@ export function NeuralNetworkView({ approvedModels = [], trainedAt = null }: { a
   };
   const end=()=>{drag.current=null;setDragging(false);};
   const reset=()=>setRotation({x:3,y:-9});
+  const selectedIndex=Number(selected.id.split("-")[1] ?? 0);
+  const selectedTrace=selected.role==="ENTRÉES" ? activeTrace?.inputs[selectedIndex] : selected.role==="COUCHE CACHÉE" ? activeTrace?.hidden[selectedIndex] : activeTrace?.outputs[selectedIndex];
+  const selectedTitle=selected.role==="SORTIES" && activeTrace?.outputs[selectedIndex] ? (activeTrace.outputs[selectedIndex].selection==="home"?"Victoire domicile":activeTrace.outputs[selectedIndex].selection==="draw"?"Match nul":"Victoire extérieur") : selected.title;
   return <div className="neural-page">
     <header className="neural-heading">
       <div><p className="eyebrow">LABORATOIRE D’INTELLIGENCE</p><h1>Réseau neuronal 3D interactif</h1><p className="lead">Faites pivoter le réseau, déplacez votre vue et sélectionnez chaque neurone pour comprendre son rôle.</p></div>
       <span className="neural-status"><i/> Architecture 14 — 8 — 2/3</span>
     </header>
     <section className="neural-stage-card">
-      <div className="neural-stage-top"><div><span className="neural-kicker">MONEY NEURAL ENGINE</span><h2>Explorez jusqu’à 25 neurones</h2></div><button className="neural-reset" onClick={reset}>Réinitialiser la vue</button></div>
+      <div className="neural-stage-top"><div><span className="neural-kicker">MONEY NEURAL ENGINE</span><h2>{activeMatchLabel ? "Calcul réel · "+activeMatchLabel : "Explorez jusqu’à 25 neurones"}</h2></div><button className="neural-reset" onClick={reset}>Réinitialiser la vue</button></div>
       <div className={"neural-stage"+(dragging?" is-dragging":"")} onPointerDown={begin} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} role="application" aria-label="Réseau neuronal interactif. Faire glisser pour tourner et sélectionner un neurone pour afficher son rôle.">
         <div className="neural-grid-floor"/>
         <div className="neural-cube" style={{transform:"rotateY("+rotation.y+"deg) rotateX("+rotation.x+"deg)"}}>
@@ -73,7 +77,7 @@ export function NeuralNetworkView({ approvedModels = [], trainedAt = null }: { a
               const active=selected.id===neuron.id;
               return <button type="button" aria-label={"Examiner "+neuron.title} aria-pressed={active} className={"neural-node-wrap"+(active?" is-selected":"")} key={neuron.id} style={{top:(yAt(i,layer.labels.length)/4.6)+"%"}} onPointerDown={e=>e.stopPropagation()} onClick={()=>setSelected(neuron)}>
                 <span className="neural-node" style={{"--node-color":layer.color} as CSSProperties}><i/></span>
-                <span className="neural-node-label">{item[0]}</span>
+                <span className="neural-node-label">{li===2 && activeTrace?.outputs[i] ? (activeTrace.outputs[i].selection==="home"?"Victoire domicile":activeTrace.outputs[i].selection==="draw"?"Match nul":"Victoire extérieur") : item[0]}</span>
               </button>;
             })}
           </div>)}
@@ -84,7 +88,7 @@ export function NeuralNetworkView({ approvedModels = [], trainedAt = null }: { a
     </section>
     <section className="neural-detail" aria-live="polite">
       <div className="neural-detail-icon" style={{"--detail-color":selected.color} as CSSProperties}>●</div>
-      <div className="neural-detail-copy"><span className="neural-kicker">{selected.role} · NEURONE SÉLECTIONNÉ</span><h2>{selected.title}</h2><p>{selected.detail}</p><small>{selected.role==="ENTRÉES"?"Variable fournie au réseau avant le calcul.":selected.role==="COUCHE CACHÉE"?"Activation interne issue des poids appris par rétropropagation.":"Valeur probabiliste produite par la couche de sortie."}</small></div>
+      <div className="neural-detail-copy"><span className="neural-kicker">{selected.role} · NEURONE SÉLECTIONNÉ</span><h2>{selectedTitle}</h2><p>{selected.detail}</p><small>{selected.role==="ENTRÉES"?"Variable fournie au réseau avant le calcul.":selected.role==="COUCHE CACHÉE"?"Activation interne issue des poids appris par rétropropagation.":"Valeur probabiliste produite par la couche de sortie."}</small></div>
       <span className="neural-index">N° {neurons.findIndex(n=>n.id===selected.id)+1} / {neurons.length}</span>
     </section>
     <section className="neural-info-grid">
@@ -134,7 +138,7 @@ export function NeuralNetworkView({ approvedModels = [], trainedAt = null }: { a
       .neural-detail{display:flex;align-items:center;gap:15px;padding:18px 20px}
       .neural-detail-icon{color:var(--detail-color);font-size:2rem;text-shadow:0 0 18px var(--detail-color)}
       .neural-detail-copy{flex:1}.neural-detail-copy h2{font-size:1rem;margin:5px 0}.neural-detail-copy p{font-size:.82rem;color:var(--muted);margin:0 0 5px;line-height:1.55}.neural-detail-copy small{font-size:.7rem;color:var(--muted)}
-      .neural-index{font-size:.7rem;color:var(--muted);white-space:nowrap}
+      .neural-index{font-size:.7rem;color:var(--muted);white-space:nowrap}\n      .neural-actual-value{display:grid;gap:4px;margin-top:10px;padding:10px;border-radius:10px;background:var(--surface-2)}\n      .neural-actual-value strong{font-size:.78rem}.neural-actual-value small{font-size:.68rem;line-height:1.5;color:var(--muted)}
       .neural-info-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
       .neural-info-card{padding:18px}.neural-info-number{font-size:.68rem;font-weight:800;color:#35b98b;letter-spacing:.12em}
       .neural-info-card h3{font-size:.95rem;margin:10px 0 7px}.neural-info-card p,.neural-validation p{font-size:.82rem;line-height:1.65;color:var(--muted);margin:0}
