@@ -90,7 +90,7 @@ export function NeuralNetworkView() {
   const traceNodes=inspection?.status==="active"?[
     ...(inspection.inputs??[]).map((n,i)=>({id:"input-"+i,kind:"Entrée",name:n.name,value:n.value,weights:[] as number[],contributions:[] as number[],signals:[] as number[],bias:null as number|null})),
     ...(inspection.hidden??[]).map(n=>({id:"hidden-"+n.index,kind:"Caché",name:"Neurone caché "+n.index,value:n.activation,weights:n.weights,contributions:n.contributions,signals:n.signals,bias:n.bias})),
-    ...(inspection.outputs??[]).map((n,i)=>({id:"output-"+i,kind:"Sortie",name:n.name,value:n.probability,weights:n.weights,contributions:n.contributions,bias:n.bias}))
+    ...(inspection.outputs??[]).map((n,i)=>({id:"output-"+i,kind:"Sortie",name:n.name,value:n.probability,weights:n.weights,contributions:n.contributions,signals:n.signals,bias:n.bias}))
   ]:[];
   const activeTraceNode=traceNodes.find(n=>n.id===traceNode)??traceNodes[0];
 
