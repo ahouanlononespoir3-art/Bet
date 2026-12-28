@@ -1,4 +1,4 @@
-import type { MoneyEvent, Pick, Prediction, Vote } from "./types";
+import type { MoneyEvent, NeuralTrace, Pick, Prediction, Vote } from "./types";
 import { sports } from "./types";
 import learnedRegistry from "../../../data/learned-models.json";
 
@@ -13,7 +13,7 @@ function sigmoid(x: number) { return 1/(1+Math.exp(-x)); }
 type LearnedNetwork = { w1:number[][]; b1:number[]; w2:number[][]; b2:number[] };
 type LearnedEntry = { status?:string; network?:LearnedNetwork|null; architecture?:{inputSize:number}; validationBrier?:number; baselineBrier?:number; observations?:number };
 const learnedModels = (learnedRegistry as {models?:Record<string,LearnedEntry>}).models ?? {};
-function neuralProbabilities(event:MoneyEvent, past:MoneyEvent[]): number[] | null {
+function neuralProbabilities(event:MoneyEvent, past:MoneyEvent[]): {probabilities:number[];trace:NeuralTrace} | null {
   const entry=learnedModels[event.sport+":result"];
   const net=entry?.network;
   if(entry?.status!=="challenger-approved" || !net || entry.observations===undefined ||
@@ -39,13 +39,34 @@ function neuralProbabilities(event:MoneyEvent, past:MoneyEvent[]): number[] | nu
   const x=[...hs,...aw,hs[0]-aw[0],hs[1]-aw[2],aw[1]-hs[2],
     h2hHome.length?h2hHome.reduce((a,b)=>a+b,0)/h2hHome.length:.5,
     Math.min(h2h.length,8)/8,Math.min(past.length,100)/100];
-  if(x.length!==entry.architecture?.inputSize || net.w1.some(row=>row.length!==x.length) ||
-     net.w2.length!==(sports[event.sport].draw?3:2) || net.b2.length!==(sports[event.sport].draw?3:2)) return null;
-  const hidden=net.w1.map((row,i)=>Math.tanh(row.reduce((s,w,j)=>s+w*x[j],net.b1[i]??0)));
-  const logits=net.w2.map((row,i)=>row.reduce((s,w,j)=>s+w*hidden[j],net.b2[i]??0));
+  const expectedOutputs=sports[event.sport].draw?3:2;
+  const hiddenSize=net.w1.length;
+  const dimensionsValid=x.length===entry.architecture?.inputSize &&
+    hiddenSize>0 && net.b1.length===hiddenSize &&
+    net.w1.every(row=>row.length===x.length) &&
+    net.w2.length===expectedOutputs && net.b2.length===expectedOutputs &&
+    net.w2.every(row=>row.length===hiddenSize);
+  const numbers=[...x,...net.b1,...net.b2,...net.w1.flat(),...net.w2.flat()];
+  if(!dimensionsValid || numbers.some(value=>!Number.isFinite(value))) return null;
+  const hidden=net.w1.map((row,i)=>Math.tanh(row.reduce((s,w,j)=>s+w*x[j],net.b1[i])));
+  const logits=net.w2.map((row,i)=>row.reduce((s,w,j)=>s+w*hidden[j],net.b2[i]));
   const max=Math.max(...logits), ex=logits.map(v=>Math.exp(Math.max(-40,Math.min(40,v-max))));
   const sum=ex.reduce((a,b)=>a+b,0);
-  return sum>0?ex.map(v=>v/sum):null;
+  if(!Number.isFinite(sum)||sum<=0) return null;
+  const probabilities=ex.map(v=>v/sum);
+  const inputNames=["home_points_rate","home_goals_for_scaled","home_goals_against_scaled","home_sample",
+    "away_points_rate","away_goals_for_scaled","away_goals_against_scaled","away_sample",
+    "points_rate_diff","home_attack_vs_away_defence","away_attack_vs_home_defence",
+    "h2h_home_rate","h2h_sample","sport_history_depth"];
+  const outputNames=sports[event.sport].draw?["home","draw","away"]:["home","away"];
+  const trace:NeuralTrace={
+    sport:event.sport,observations:entry.observations,
+    validationBrier:entry.validationBrier as number,baselineBrier:entry.baselineBrier as number,
+    inputs:inputNames.map((name,index)=>({name,value:x[index]})),
+    hidden:hidden.map((activation,index)=>({index,activation,bias:net.b1[index],weights:[...net.w1[index]]})),
+    outputs:probabilities.map((probability,index)=>({selection:outputNames[index],logit:logits[index],probability,bias:net.b2[index],weights:[...net.w2[index]]}))
+  };
+  return {probabilities,trace};
 }
 
 
@@ -164,11 +185,11 @@ export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] 
   // It is blended conservatively with the incumbent; it never replaces the incumbent on its own.
   const neural = neuralProbabilities(event,past);
   if(neural) {
-    const neuralDraw = sports[event.sport].draw ? neural[1] : 0;
-    const neuralHome = neural[0];
+    const neuralDraw = sports[event.sport].draw ? neural.probabilities[1] : 0;
+    const neuralHome = neural.probabilities[0];
     modelComponents.push({model:"Neural challenger", probabilities: sports[event.sport].draw
-      ? {home:neuralHome,draw:neuralDraw,away:neural[2]}
-      : {home:neuralHome,away:neural[1]}});
+      ? {home:neuralHome,draw:neuralDraw,away:neural.probabilities[2]}
+      : {home:neuralHome,away:neural.probabilities[1]}});
     h = h*.85 + neuralHome*.15;
     if(sports[event.sport].draw) d = d*.85 + neuralDraw*.15;
     a = sports[event.sport].draw ? 1-h-d : 1-h;
@@ -228,7 +249,7 @@ export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] 
   if(calibration.observations >= 60) warnings.push("Probabilités ajustées par calibration chronologique sur "+calibration.observations+" prévisions historiques réglées.");
   return {eventId:event.id,generatedAt:now.toISOString(),picks,outcomes:result,confidence,sample,agreement,votes:valid,
     ...(calibration.observations >= 60 ? {calibration:{method:"temperature-scaling" as const,temperature:calibration.temperature,observations:calibration.observations}} : {}),
-    components:modelComponents,
+    components:modelComponents,\n    ...(neural ? {neuralTrace:neural.trace} : {}),
     dataQuality:sample>=10?"good":sample>=5?"medium":"low",
     warnings,
     explanation:sample<5 ? "Estimation prudente : moins de cinq matchs récents par équipe dans cette compétition. Le modèle réduit volontairement les écarts de probabilité." :
