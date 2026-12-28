@@ -62,7 +62,7 @@ export type NeuralInspection = {
   metrics?: { observations:number; validationBrier:number; baselineBrier:number; improvement:number };
   inputs?: { name:string; value:number }[];
   hidden?: { index:number; bias:number; activation:number; weights:number[]; contributions:number[]; signals:number[] }[];
-  outputs?: { name:string; bias:number; logit:number; probability:number; weights:number[]; contributions:number[] }[];
+  outputs?: { name:string; bias:number; logit:number; probability:number; weights:number[]; contributions:number[]; signals:number[] }[];
 };
 const NEURAL_FEATURE_NAMES = [
   "Forme domicile","Attaque domicile","Défense domicile","Échantillon domicile",
