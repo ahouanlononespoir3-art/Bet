@@ -191,7 +191,7 @@ def main():
             previous=json.loads(OUTPUT.read_text(encoding="utf-8"))
             comparison_fields = ("status", "market", "observations", "trainingObservations",
                                  "validationObservations", "validationBrier", "baselineBrier",
-                                 "improvement", "architecture", "network")
+                                 "improvement", "architecture")
             def comparable_approved(models):
                 return {
                     sport: {field:entry.get(field) for field in comparison_fields}
