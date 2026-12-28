@@ -152,7 +152,7 @@ export default async function Match({params}:{params:Promise<{id:string}>}) {
               <p>Logit : {output.logit.toFixed(5)} · Biais : {output.bias.toFixed(5)}</p>
               <p>Poids entrants : {output.weights.map((weight,index)=>"N"+(index+1)+" "+weight.toFixed(4)).join(" · ")}</p>
             </details>)}
-            <Link href="/intelligence">Ouvrir l’explorateur neuronal 3D →</Link>
+            <Link href={"/intelligence?eventId="+encodeURIComponent(id)}>Ouvrir le réseau 3D pour ce match →</Link>
           </section>}
           {p.warnings?.length?<section className="notice"><strong>Qualité des données : {p.dataQuality==="good"?"bonne":p.dataQuality==="medium"?"moyenne":"limitée"}</strong><ul>{p.warnings.map((warning,i)=><li key={i}>{warning}</li>)}</ul></section>:null}
         </section>
