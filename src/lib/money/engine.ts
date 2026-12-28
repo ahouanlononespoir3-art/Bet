@@ -57,16 +57,17 @@ function neuralProbabilities(event:MoneyEvent, past:MoneyEvent[]): number[] | nu
 }
 
 
-export type NeuralInspection = {
-  status: "active" | "waiting";
-  reason: string;
-  sport: MoneyEvent["sport"];
-  architecture?: { inputSize:number; hiddenSize:number; outputSize:number; classes:string[] };
-  metrics?: { observations:number; validationBrier:number; baselineBrier:number; improvement:number };
-  inputs?: { name:string; value:number }[];
-  hidden?: { index:number; bias:number; activation:number; weights:number[]; contributions:number[]; signals:number[] }[];
-  outputs?: { name:string; bias:number; logit:number; probability:number; weights:number[]; contributions:number[]; signals:number[] }[];
-};
+export type NeuralInspection =
+  | { status:"waiting"; reason:string; sport:MoneyEvent["sport"] }
+  | {
+      status:"active"; reason:string; sport:MoneyEvent["sport"];
+      architecture:{inputSize:number;hiddenSize:number;outputSize:number;classes:string[]};
+      metrics:{observations:number;validationBrier:number;baselineBrier:number;improvement:number};
+      inputs:{name:string;value:number}[];
+      hidden:{index:number;bias:number;activation:number;weights:number[];contributions:number[];signals:number[]}[];
+      outputs:{name:string;bias:number;logit:number;probability:number;weights:number[];contributions:number[];signals:number[]}[];
+    };
+
 const NEURAL_FEATURE_NAMES = [
   "Forme domicile","Attaque domicile","Défense domicile","Échantillon domicile",
   "Forme extérieur","Attaque extérieur","Défense extérieur","Échantillon extérieur",
