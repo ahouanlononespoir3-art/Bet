@@ -1,4 +1,6 @@
 import { NeuralNetworkView } from "@/components/neural-network-view";
+import { data } from "@/lib/money/data";
+import { analyze } from "@/lib/money/engine";
 import learnedRegistry from "../../../data/learned-models.json";
 
 export const metadata = {
@@ -15,7 +17,12 @@ type RegistryModel = {
   architecture?: { inputSize?: number; hiddenSize?: number; classes?: string[] };
 };
 
-export default function IntelligencePage() {
+export default async function IntelligencePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ eventId?: string }>;
+}) {
+  const params = await searchParams;
   const registry = learnedRegistry as {
     trainedAt?: string | null;
     models?: Record<string, RegistryModel>;
@@ -32,5 +39,16 @@ export default function IntelligencePage() {
       outputSize: model.architecture?.classes?.length ?? 2,
     }));
 
-  return <NeuralNetworkView approvedModels={approvedModels} trainedAt={registry.trainedAt ?? null} />;
+  const event = params.eventId ? data.events.find(item => item.id === params.eventId) : undefined;
+  const livePrediction = event ? analyze(event, data.events) : undefined;
+  const activeMatchLabel = event ? event.home + " – " + event.away : null;
+
+  return (
+    <NeuralNetworkView
+      approvedModels={approvedModels}
+      trainedAt={registry.trainedAt ?? null}
+      activeTrace={livePrediction?.neuralTrace ?? null}
+      activeMatchLabel={activeMatchLabel}
+    />
+  );
 }
