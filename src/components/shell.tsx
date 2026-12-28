@@ -18,7 +18,7 @@ type NavItem = readonly [string, string, string];
 const navGroups: { title: string; items: readonly NavItem[] }[] = [
   { title: "Explorer", items: [["Calendrier", "/calendrier", "calendar"], ["En direct", "/live", "clock"]] },
   { title: "Suivi", items: [["Historique", "/historique", "clock"], ["Favoris", "/favoris", "star"]] },
-  { title: "Performance", items: [["Statistiques", "/statistiques", "bar"], ["Sources", "/sources", "database"]] },
+  { title: "Performance", items: [["Statistiques", "/statistiques", "bar"], ["IA neuronale", "/intelligence", "chart"], ["Sources", "/sources", "database"]] },
   { title: "Application", items: [["Réglages", "/parametres", "settings"], ["À propos", "/a-propos", "info"]] },
 ];
 

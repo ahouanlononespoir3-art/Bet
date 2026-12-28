@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { analyze, combinations, learnedTemperature, learnedWeights, settle } from "../src/lib/money/engine";
+import { analyze, combinations, inspectNeuralNetwork, learnedTemperature, learnedWeights, settle } from "../src/lib/money/engine";
 import type { MoneyEvent, Pick, Prediction } from "../src/lib/money/types";
 import { parseCsv } from "../src/lib/money/csv";
 import { mergeEvents, validateFreshSnapshot } from "../src/lib/money/snapshot";
@@ -30,6 +30,12 @@ assert(isAllowedReminderMinutes(10));
 assert(!isAllowedReminderMinutes(7));
 const prediction=analyze(event,[...history,event],[],now);
 assert.equal(prediction.eventId,event.id);
+const preTrainingPrediction=analyze(event,[...history,event],[],now);
+assert(!preTrainingPrediction.votes.some(v=>v.source==="Neural challenger"),"A model trained after kickoff must never influence that historical match.");
+const historicalNoNeural=analyze(event,[...history,event],[],now,{}, {temperature:1,observations:0}, {disableNeural:true});
+assert(!historicalNoNeural.votes.some(v=>v.source==="Neural challenger"),"Historical backtests must be able to exclude models trained on later data.");
+const neuralInspection=inspectNeuralNetwork(event,[...history,event],now);
+assert.equal(neuralInspection.status,"waiting","A model trained after kickoff must not expose historical neural activations.");
 assert(prediction.picks.length>=3,"Football should retain the main pick and the verified goal markets.");
 assert(prediction.picks.every(p=>p.probability>0.46),"Every published pick must be strictly above 46%.");
 assert(prediction.confidence>=0&&prediction.confidence<=100);
@@ -50,6 +56,14 @@ const homeWinPick:Pick={market:"result",selection:"home",label:"Home",probabilit
 assert.equal(settle(football("done","A","B","2024-03-01",[2,1]),homeWinPick),"win","A home result pick must settle as won when the home team wins.");
 assert.equal(settle(football("unknown","A","B","2024-03-01"),prediction.picks[0]),"pending");
 assert.equal(settle({...event,status:"postponed"},prediction.picks[0]),"void");
+const basketballEvent={...event,sport:"basketball" as const,home:"Home Hoops",away:"Away Hoops",score:[102,100] as [number,number],status:"finished" as const};
+assert.equal(settle(basketballEvent,{market:"handicap",selection:"away",label:"5,5 · Away Hoops +5,5",probability:.7}),"win","Basketball handicap must settle using the actual published +5.5 line.");
+assert.equal(settle(basketballEvent,{market:"handicap",selection:"home",label:"Home Hoops −3,5 points",probability:.7}),"loss","A home -3.5 handicap must not be settled with a generic basketball line.");
+assert.equal(settle({...basketballEvent,score:[105,100]},{market:"handicap",selection:"home",label:"Home Hoops −5 points",probability:.7}),"pending","A whole-point handicap push must not be mislabeled as a loss.");
+assert.equal(settle(basketballEvent,{market:"handicap",selection:"away",label:"Away Hoops handicap",probability:.7}),"pending","A handicap without a verifiable line must remain pending.");
+assert.equal(settle({...basketballEvent,score:[110,100]},{market:"total",selection:"over",label:"Plus de 205,5 points",probability:.7}),"win","Totals must settle against the line printed in the market label.");
+assert.equal(settle({...basketballEvent,score:[100,100]},{market:"total",selection:"under",label:"Moins de 200 points",probability:.7}),"pending","A total-line push must remain pending until explicit settlement rules are known.");
+
 const nba={...event,id:"nba",sport:"basketball" as const,competition:"nba",competitionName:"NBA",home:"H",away:"V"};
 const nbap=analyze(nba,[],[],now);
 assert(nbap.picks.length>=1,"Basketball must expose at least one qualifying winner outcome.");
