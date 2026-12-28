@@ -160,7 +160,7 @@ export function NeuralNetworkView() {
       <article className="neural-info-card"><span className="neural-info-number">03</span><h3>Sorties probabilistes</h3><p>Les sorties donnent les probabilités de résultat (trois pour les sports avec nul, deux sinon), avant comparaison avec le moteur MONEY.</p></article>
     </section>
     <section className="neural-validation">
-      <div><span className="neural-kicker">GARDE-FOU DE QUALITÉ</span><h2>Le réseau ne prend pas la main sans preuve</h2><p>Le challenger contribue aux prévisions seulement après validation chronologique indépendante, avec au moins 200 observations et un score de Brier suffisamment meilleur que la référence.</p></div>
+      <div><span className="neural-kicker">GARDE-FOU DE QUALITÉ</span><h2>Le réseau ne prend pas la main sans preuve</h2><p>Le challenger ne pèse que 15 % du résultat final. Il est activé seulement après au moins 200 observations et une amélioration d’au moins 2 % du Brier face à la référence de fréquence lissée, sur une validation chronologique indépendante.</p></div>
       <div className="neural-validation-state"><span className={"neural-state-dot"+(inspection?.status==="active"?" is-active":"")}/><strong>{inspection?.status==="active"?"Challenger approuvé · inspection réelle disponible":"En attente d’un modèle entraîné approuvé"}</strong><small>{inspection?.status==="active"?"Les poids et activations affichés proviennent du challenger validé pour la rencontre sélectionnée.":"La visualisation 3D reste pédagogique tant qu&apos;aucun challenger n'a passé les contrôles de validation."}</small></div>
     </section>
     <style jsx>{`
