@@ -17,6 +17,13 @@ OUTPUT = ROOT / "data/learned-models.json"
 MIN_ROWS = int(os.getenv("MONEY_ML_MIN_ROWS", "200"))
 SEED = 73129
 DRAW_SPORTS = {"football", "australian-football", "rugby", "handball"}
+FEATURE_NAMES = [
+    "home_points_rate", "home_goals_for_scaled", "home_goals_against_scaled", "home_sample",
+    "away_points_rate", "away_goals_for_scaled", "away_goals_against_scaled", "away_sample",
+    "points_rate_diff", "home_attack_vs_away_defence", "away_attack_vs_home_defence",
+    "h2h_home_rate", "h2h_sample", "sport_history_depth",
+]
+HIDDEN_SIZE = 8
 
 def parse_date(value):
     try:
@@ -154,7 +161,7 @@ def main():
             "baselineBrier":round(base_score,6),"improvement":round((base_score-score)/base_score,6) if base_score else 0,
             "architecture":{"type":"mlp-tanh-softmax","inputSize":len(rows[0][1]),"hiddenSize":hidden,"classes":classes},
             "learningRate":lr,
-            "featureNames":["home_points_rate","home_goals_for_scaled","home_goals_against_scaled","home_sample","away_points_rate","away_goals_for_scaled","away_goals_against_scaled","away_sample","points_rate_diff","home_attack_vs_away_defence","away_attack_vs_home_defence","h2h_home_rate","h2h_sample","sport_history_depth"],
+            "featureNames":FEATURE_NAMES,
             "network":net if wins else None,
             "promotionRule":"Validation Brier must improve by at least 2% over smoothed frequency baseline."
         }
