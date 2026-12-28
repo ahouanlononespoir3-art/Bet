@@ -63,9 +63,11 @@ export function NeuralNetworkView({ approvedModels = [], trainedAt = null, activ
   const selectedConnectionSummary=activeTrace&&selectedTrace
     ? selected.role==="ENTRÉES"
       ? "Poids sortants vers les neurones cachés : "+activeTrace.hidden.map(node=>"N"+(node.index+1)+" "+node.weights[selectedIndex].toFixed(3)).join(" · ")
-      : selected.role==="COUCHE CACHÉE"
-        ? "Poids entrants : "+selectedTrace.weights.map((weight,index)=>"E"+(index+1)+" "+weight.toFixed(3)).join(" · ")+" | Sorties : "+activeTrace.outputs.map(output=>output.selection+" "+output.weights[selectedIndex].toFixed(3)).join(" · ")
-        : "Poids entrants depuis les neurones cachés : "+selectedTrace.weights.map((weight,index)=>"N"+(index+1)+" "+weight.toFixed(3)).join(" · ")
+      : "weights" in selectedTrace
+        ? selected.role==="COUCHE CACHÉE"
+          ? "Poids entrants : "+selectedTrace.weights.map((weight,index)=>"E"+(index+1)+" "+weight.toFixed(3)).join(" · ")+" | Sorties : "+activeTrace.outputs.map(output=>output.selection+" "+output.weights[selectedIndex].toFixed(3)).join(" · ")
+          : "Poids entrants depuis les neurones cachés : "+selectedTrace.weights.map((weight,index)=>"N"+(index+1)+" "+weight.toFixed(3)).join(" · ")
+        : ""
     : "";
   const displayedNeuronCount=activeTrace ? 22+activeTrace.outputs.length : neurons.length;
   const selectedNeuronNumber=selected.role==="SORTIES" && activeTrace?.outputs.length===2 ? 23+selectedIndex : neurons.findIndex(n=>n.id===selected.id)+1;
