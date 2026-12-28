@@ -154,10 +154,9 @@ export default async function Match({params}:{params:Promise<{id:string}>}) {
                 {node.weights.map((weight,index)=><div className="market-row" key={index}><span>Neurone caché {index+1} · signal {node.signals[index].toFixed(5)} · poids {weight.toFixed(5)}</span><b>{node.contributions[index].toFixed(5)}</b></div>)}
               </details>)}
             </details>
-            <Link href={"/intelligence?eventId="+encodeURIComponent(id)}>Ouvrir le réseau neuronal 3D pour cette rencontre →</Link>
           </section>}
           {neuralInspection?.status==="waiting"&&<p className="muted">{neuralInspection.reason}</p>}
-          {<Link href={"/intelligence?eventId="+encodeURIComponent(id)}>Explorer le réseau neuronal 3D de cette rencontre →</Link>}
+          <Link href={"/intelligence?eventId="+encodeURIComponent(id)}>Explorer le réseau neuronal 3D de cette rencontre →</Link>
           {p.warnings?.length?<section className="notice"><strong>Qualité des données : {p.dataQuality==="good"?"bonne":p.dataQuality==="medium"?"moyenne":"limitée"}</strong><ul>{p.warnings.map((warning,i)=><li key={i}>{warning}</li>)}</ul></section>:null}
         </section>
         <section className="panel"><h2>Forme récente</h2>{past.length?past.map(x=><div className="market-row" key={x.id}><span>{x.home} — {x.away}</span><b>{x.score?.join(" – ")}</b></div>):<p className="muted">Historique insuffisant pour ces équipes.</p>}</section>
