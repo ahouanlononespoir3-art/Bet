@@ -133,7 +133,7 @@ const SPORT_MODEL_CONFIG: Record<MoneyEvent["sport"], {homeAdvantage:number; for
   handball: {homeAdvantage:35, formWeight:.60, eloWeight:.40, confidenceCap:70},
   mma: {homeAdvantage:0, formWeight:.25, eloWeight:.75, confidenceCap:55}
 };
-export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] = [], now = new Date(), weights: Record<string,number> = {}, calibration: {temperature:number; observations:number} = {temperature:1,observations:0}): Prediction {
+export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] = [], now = new Date(), weights: Record<string,number> = {}, calibration: {temperature:number; observations:number} = {temperature:1,observations:0}, options: {disableNeural?:boolean} = {}): Prediction {
   // Date-only fixtures are treated as starting at midnight to avoid hindsight.
   const cutoff = Math.min(now.getTime(), Date.parse(event.startsAt));
   const past = history.filter(e => e.id !== event.id && e.sport === event.sport &&
@@ -230,7 +230,7 @@ export function analyze(event: MoneyEvent, history: MoneyEvent[], votes: Vote[] 
   btts = .5 + (btts - .5) * evidence;
   // Neural challenger runs only after the offline chronological holdout gate passes.
   // It is blended conservatively with the incumbent; it never replaces the incumbent on its own.
-  const neural = neuralProbabilities(event,past);
+  const neural = options.disableNeural ? null : neuralProbabilities(event,past);
   if(neural) {
     const neuralDraw = sports[event.sport].draw ? neural[1] : 0;
     const neuralHome = neural[0];
