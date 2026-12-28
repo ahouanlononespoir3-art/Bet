@@ -73,3 +73,28 @@ def test_future_dated_finished_events_are_excluded_from_training():
     future = event("future", "Alpha", "Beta", "2030-01-01T18:00:00Z", [0, 8])
     selected = TRAINER.eligible_finished_events([past, future], cutoff)
     assert [row["id"] for row in selected] == ["past"]
+
+
+def test_training_features_respect_production_result_availability_buffer():
+    fixture = {
+        "home": "Alpha",
+        "away": "Beta",
+        "sport": "football",
+        "startsAt": "2026-12-20T18:00:00Z",
+        "timeKnown": True,
+    }
+    home_too_recent = event("h1", "Alpha", "X", "2026-12-20T14:00:00Z", [4, 0])
+    home_too_recent["timeKnown"] = True
+    home_available = event("h2", "Alpha", "Y", "2026-12-20T13:00:00Z", [2, 0])
+    home_available["timeKnown"] = True
+    away_too_recent = event("a1", "Beta", "Z", "2026-12-19T19:00:00Z", [0, 4])
+    away_too_recent["timeKnown"] = False
+    away_available = event("a2", "Beta", "W", "2026-12-19T17:00:00Z", [2, 0])
+    away_available["timeKnown"] = False
+
+    features = TRAINER.feature_vector(
+        fixture,
+        [home_too_recent, home_available, away_too_recent, away_available],
+    )
+    assert features[3] == 1 / 12
+    assert features[7] == 1 / 12
