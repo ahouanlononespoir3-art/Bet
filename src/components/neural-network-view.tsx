@@ -11,9 +11,10 @@ type NeuralInspectionData = {
   metrics?:{observations:number;validationBrier:number;baselineBrier:number;improvement:number};
   inputs?:{name:string;value:number}[];
   hidden?:{index:number;bias:number;activation:number;weights:number[]}[];
-  outputs?:{name:string;bias:number;logit:number;probability:number;weights:number}[];
+  outputs?:{name:string;bias:number;logit:number;probability:number;weights:number[]}[];
 };
-\ntype Neuron = { id: string; title: string; detail: string; role: string; color: string; x: number; y: number };
+
+type Neuron = { id: string; title: string; detail: string; role: string; color: string; x: number; y: number };
 const layers = [
   { title: "ENTRÉES", subtitle: "14 variables", x: 115, color: "#55a7ff", labels: [
     ["Forme domicile","Points gagnés par l'équipe à domicile sur ses derniers matchs."],
@@ -49,7 +50,13 @@ const edges = layers.slice(0,-1).flatMap((layer,li) => layer.labels.flatMap((_,i
 export function NeuralNetworkView() {
   const [selected,setSelected]=useState<Neuron>(neurons[0]);
   const [rotation,setRotation]=useState({x:3,y:-9});
-  const [dragging,setDragging]=useState(false);\n  const [matchOptions,setMatchOptions]=useState<NeuralEventOption[]>([]);\n  const [matchId,setMatchId]=useState("");\n  const [inspection,setInspection]=useState<NeuralInspectionData|null>(null);\n  const [inspectionLoading,setInspectionLoading]=useState(false);\n  const [inspectionError,setInspectionError]=useState("");\n  const [traceNode,setTraceNode]=useState("input-0");
+  const [dragging,setDragging]=useState(false);
+  const [matchOptions,setMatchOptions]=useState<NeuralEventOption[]>([]);
+  const [matchId,setMatchId]=useState("");
+  const [inspection,setInspection]=useState<NeuralInspectionData|null>(null);
+  const [inspectionLoading,setInspectionLoading]=useState(false);
+  const [inspectionError,setInspectionError]=useState("");
+  const [traceNode,setTraceNode]=useState("input-0");
   const drag=useRef<{x:number;y:number;rx:number;ry:number}|null>(null);
   const begin=(e:PointerEvent<HTMLDivElement>)=>{
     if((e.target as HTMLElement).closest("button")) return;
@@ -61,7 +68,8 @@ export function NeuralNetworkView() {
     setRotation({x:Math.max(-55,Math.min(55,drag.current.rx+(e.clientY-drag.current.y)*.35)),y:Math.max(-65,Math.min(65,drag.current.ry+(e.clientX-drag.current.x)*.4))});
   };
   const end=()=>{drag.current=null;setDragging(false);};
-  const reset=()=>setRotation({x:3,y:-9});\n
+  const reset=()=>setRotation({x:3,y:-9});
+
   useEffect(()=>{
     let cancelled=false;
     fetch("/api/v1/neural",{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("Impossible de charger les rencontres.");return r.json();})
@@ -145,7 +153,8 @@ export function NeuralNetworkView() {
         </div>:null}
       </>:null}
     </section>
-\n    <section className="neural-info-grid">
+
+    <section className="neural-info-grid">
       <article className="neural-info-card"><span className="neural-info-number">01</span><h3>Entrées sportives</h3><p>Les données historiques décrivent la forme, l'attaque, la défense et les confrontations.</p></article>
       <article className="neural-info-card"><span className="neural-info-number">02</span><h3>Calculs internes</h3><p>Dans un modèle entraîné, les neurones cachés combinent les entrées avec des poids appris. Les valeurs réelles sont affichées séparément lorsque le challenger est approuvé.</p></article>
       <article className="neural-info-card"><span className="neural-info-number">03</span><h3>Sorties probabilistes</h3><p>Les sorties donnent les probabilités de résultat (trois pour les sports avec nul, deux sinon), avant comparaison avec le moteur MONEY.</p></article>
@@ -173,7 +182,8 @@ export function NeuralNetworkView() {
       .neural-trace-detail{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:16px;padding:15px;border:1px solid var(--border);border-radius:12px}
       .neural-trace-detail h3{font-size:.95rem;margin:5px 0}.neural-trace-detail p,.neural-trace-detail small{font-size:.75rem;color:var(--muted);margin:0;line-height:1.5}
       .neural-weight-list strong{font-size:.72rem}.neural-weight-list>div{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.neural-weight-list span{font:.65rem ui-monospace,monospace;background:var(--surface-2);padding:5px 7px;border-radius:6px;color:var(--muted)}
-\n      .neural-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;flex-wrap:wrap}
+
+      .neural-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;flex-wrap:wrap}
       .neural-heading h1{font-size:clamp(1.8rem,4vw,2.55rem);letter-spacing:-.045em;margin:5px 0 8px}
       .neural-heading .lead{max-width:650px;margin:0;color:var(--muted);line-height:1.6}
       .neural-status{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:999px;padding:9px 13px;font-size:.78rem;color:var(--muted);background:var(--surface)}
