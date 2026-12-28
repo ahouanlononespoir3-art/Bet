@@ -41,6 +41,8 @@ def test_features_exclude_results_after_prediction_cutoff():
          "status": "finished", "score": [2, 0]},
         {"sport": "football", "home": "A", "away": "C", "startsAt": "2026-06-11T12:00:00Z",
          "status": "finished", "score": [0, 5]},
+        {"sport": "football", "home": "A", "away": "D", "startsAt": "2026-06-10T10:30:00Z",
+         "timeKnown": True, "status": "finished", "score": [4, 0]},
     ]
     features = trainer.feature_vector(target, history)
     assert len(features) == 14
