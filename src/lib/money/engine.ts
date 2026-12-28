@@ -55,9 +55,13 @@ export function neuralTrace(event:MoneyEvent, past:MoneyEvent[]): NeuralTrace | 
   const x=[...hs,...aw,hs[0]-aw[0],hs[1]-aw[2],aw[1]-hs[2],
     h2hHome.length?h2hHome.reduce((a,b)=>a+b,0)/h2hHome.length:.5,
     Math.min(h2h.length,8)/8,Math.min(past.length,100)/100];
-  if(x.length!==entry.architecture?.inputSize || net.w1.some(row=>row.length!==x.length) ||
-     net.w2.length!==(sports[event.sport].draw?3:2) || net.b2.length!==(sports[event.sport].draw?3:2) ||
-     net.w1.length!==net.b1.length || net.w2.some(row=>row.length!==net.w1.length)) return null;
+  const outputCount=sports[event.sport].draw?3:2;
+  if(x.length!==entry.architecture?.inputSize || !net.w1.length ||
+     net.w1.some(row=>!Array.isArray(row)||row.length!==x.length||row.some(value=>!Number.isFinite(value))) ||
+     net.w2.length!==outputCount || net.b2.length!==outputCount ||
+     net.w1.length!==net.b1.length || net.b1.some(value=>!Number.isFinite(value)) ||
+     net.w2.some(row=>!Array.isArray(row)||row.length!==net.w1.length||row.some(value=>!Number.isFinite(value))) ||
+     net.b2.some(value=>!Number.isFinite(value))) return null;
   const hidden=net.w1.map((row,i)=>Math.tanh(row.reduce((s,w,j)=>s+w*x[j],net.b1[i]??0)));
   const logits=net.w2.map((row,i)=>row.reduce((s,w,j)=>s+w*hidden[j],net.b2[i]??0));
   const max=Math.max(...logits), ex=logits.map(v=>Math.exp(Math.max(-40,Math.min(40,v-max))));
