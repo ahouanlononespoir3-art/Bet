@@ -4,9 +4,9 @@ import train_models as trainer
 def test_brier_evaluates_predictor_once_per_observation():
     calls = []
 
-    def predictor(_features):
+    def predictor(features):
         calls.append(1)
-        return [0.8, 0.2]
+        return [0.8, 0.2] if features[0] < 0.5 else [0.2, 0.8]
 
     score = trainer.brier([([0.1], 0), ([0.9], 1)], predictor)
     assert len(calls) == 2
