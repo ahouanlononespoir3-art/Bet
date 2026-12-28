@@ -47,7 +47,7 @@ for (const sport of Object.keys(sports) as Sport[]) {
       const weights = learnedWeights(snapshot.events, snapshot.forecasts, sport, trainingCutoff);
       const temperature = learnedTemperature(snapshot.events, snapshot.forecasts, sport, trainingCutoff);
       const predictionAt = new Date(kickoff + (event.timeKnown ? 5 : 24) * 3600000);
-      const prediction = analyze(event, snapshot.events, [], predictionAt, weights, temperature);
+      const prediction = analyze(event, snapshot.events, [], predictionAt, weights, temperature, {disableNeural:true});
       const actual = event.score![0] > event.score![1] ? "home"
         : event.score![0] === event.score![1] ? "draw" : "away";
       const actualProbability = prediction.outcomes?.find(outcome => outcome.selection === actual)?.probability;
@@ -110,7 +110,7 @@ const lines = [
   "| Données disponibles jusqu’au | "+date+" |",
   "",
   "## Limites", "",
-  "Ce backtest reconstruit les estimations avec le moteur actuel : il ne représente pas exactement les pronostics historiques affichés aux utilisateurs. Les volumes de données diffèrent fortement selon les sports. Les résultats avec moins de 50 rencontres restent exploratoires et ne justifient pas un réglage automatique des paramètres. Aucun modèle n’est déclaré supérieur sans amélioration cohérente des scores probabilistes sur un échantillon indépendant.", ""
+  "Ce backtest reconstruit les estimations avec le moteur actuel : il ne représente pas exactement les pronostics historiques affichés aux utilisateurs. Les volumes de données diffèrent fortement selon les sports. Les résultats avec moins de 50 rencontres restent exploratoires et ne justifient pas un réglage automatique des paramètres. Le challenger neuronal actuel est exclu de ce backtest historique : ses poids ont été entraînés sur les données les plus récentes et les appliquer aux anciennes rencontres créerait une fuite temporelle. Sa validation est rapportée séparément sur son holdout chronologique indépendant. Aucun modèle n’est déclaré supérieur sans amélioration cohérente des scores probabilistes sur un échantillon indépendant.", ""
 ].join("\n");
 writeFileSync("PERFORMANCE.md",lines);
 console.log("Bilan multi-sports calculé :",total.count,"rencontres.");

@@ -24,6 +24,17 @@ def parse_date(value):
     except Exception:
         return float("nan")
 
+def eligible_finished_events(events, cutoff_timestamp):
+    """Keep only completed results whose kickoff is strictly in the past."""
+    return [
+        event for event in events
+        if event.get("status") == "finished"
+        and outcome(event) is not None
+        and math.isfinite(parse_date(event.get("startsAt", "")))
+        and parse_date(event.get("startsAt", "")) < cutoff_timestamp
+    ]
+
+
 def outcome(event):
     score = event.get("score")
     if not isinstance(score, list) or len(score) != 2:
@@ -37,8 +48,14 @@ def outcome(event):
 def feature_vector(event, history):
     home, away = event.get("home"), event.get("away")
     sport = event.get("sport")
-    prior = [e for e in history if e.get("status") == "finished" and e.get("score")
-             and parse_date(e.get("startsAt", "")) < parse_date(event.get("startsAt", ""))]
+    target_kickoff = parse_date(event.get("startsAt", ""))
+    prior = [
+        e for e in history
+        if e.get("status") == "finished" and e.get("score")
+        and parse_date(e.get("startsAt", "")) < target_kickoff
+        and parse_date(e.get("startsAt", "")) +
+            (4 * 3600 if e.get("timeKnown") else 24 * 3600) < target_kickoff
+    ]
     def team_stats(team):
         rows = [e for e in prior if team in (e.get("home"), e.get("away"))][-12:]
         if not rows:
@@ -98,7 +115,14 @@ def train(rows, hidden, lr, epochs, seed, class_count):
 
 def brier(rows, predictor):
     if not rows: return None
-    return sum(sum((predictor(x)[j]-(1 if y==j else 0))**2 for j in range(len(predictor(x)))) for x,y in rows)/len(rows)
+    total = 0.0
+    for x, y in rows:
+        probabilities = predictor(x)
+        if not probabilities or y < 0 or y >= len(probabilities):
+            return None
+        total += sum((probabilities[j] - (1.0 if y == j else 0.0)) ** 2
+                     for j in range(len(probabilities)))
+    return total / len(rows)
 
 def baseline(train_rows, class_count):
     counts=[1]*class_count
@@ -110,9 +134,10 @@ def baseline(train_rows, class_count):
 def main():
     snapshot=json.loads(SNAPSHOT.read_text(encoding="utf-8"))
     events=snapshot.get("events",[])
-    finished=sorted([e for e in events if e.get("status")=="finished" and outcome(e) is not None],
+    training_cutoff = datetime.now(timezone.utc).timestamp()
+    finished=sorted(eligible_finished_events(events, training_cutoff),
                     key=lambda e:parse_date(e.get("startsAt","")))
-    registry={"version":1,"trainedAt":datetime.now(timezone.utc).isoformat(),"policy":"chronological-holdout; promote only on lower Brier; no external training dependency","models":{}}
+    registry={"version":1,"trainedAt":datetime.now(timezone.utc).isoformat(),"policy":"chronological-holdout; 15% challenger blend only after at least 2% Brier improvement over smoothed frequency baseline; no external training dependency","models":{}}
     grouped=defaultdict(list)
     by_competition=defaultdict(list)
     for event in finished:
@@ -164,8 +189,18 @@ def main():
     if OUTPUT.exists():
         try:
             previous=json.loads(OUTPUT.read_text(encoding="utf-8"))
-            if previous.get("models")==registry.get("models") and previous.get("summary")==registry.get("summary"):
-                print("Autonomous training: registry inchangé; aucun commit nécessaire.")
+            comparison_fields = ("status", "market", "validationBrier", "baselineBrier",
+                                 "improvement", "architecture")
+            def comparable_approved(models):
+                return {
+                    sport: {field:entry.get(field) for field in comparison_fields}
+                    for sport,entry in models.items()
+                    if entry.get("status") == "challenger-approved"
+                }
+            previous_approved = comparable_approved(previous.get("models",{}))
+            current_approved = comparable_approved(registry.get("models",{}))
+            if previous_approved == current_approved and previous.get("summary")==registry.get("summary"):
+                print("Autonomous training: candidats approuvés inchangés; aucun commit nécessaire.")
                 return
         except (OSError, ValueError):
             pass
