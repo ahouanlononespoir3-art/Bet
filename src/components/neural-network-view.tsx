@@ -139,7 +139,9 @@ export function NeuralNetworkView({ approvedModels = [], trainedAt = null, activ
       .neural-detail{display:flex;align-items:center;gap:15px;padding:18px 20px}
       .neural-detail-icon{color:var(--detail-color);font-size:2rem;text-shadow:0 0 18px var(--detail-color)}
       .neural-detail-copy{flex:1}.neural-detail-copy h2{font-size:1rem;margin:5px 0}.neural-detail-copy p{font-size:.82rem;color:var(--muted);margin:0 0 5px;line-height:1.55}.neural-detail-copy small{font-size:.7rem;color:var(--muted)}
-      .neural-index{font-size:.7rem;color:var(--muted);white-space:nowrap}\n      .neural-actual-value{display:grid;gap:4px;margin-top:10px;padding:10px;border-radius:10px;background:var(--surface-2)}\n      .neural-actual-value strong{font-size:.78rem}.neural-actual-value small{font-size:.68rem;line-height:1.5;color:var(--muted)}
+      .neural-index{font-size:.7rem;color:var(--muted);white-space:nowrap}
+      .neural-actual-value{display:grid;gap:4px;margin-top:10px;padding:10px;border-radius:10px;background:var(--surface-2)}
+      .neural-actual-value strong{font-size:.78rem}.neural-actual-value small{font-size:.68rem;line-height:1.5;color:var(--muted)}
       .neural-info-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
       .neural-info-card{padding:18px}.neural-info-number{font-size:.68rem;font-weight:800;color:#35b98b;letter-spacing:.12em}
       .neural-info-card h3{font-size:.95rem;margin:10px 0 7px}.neural-info-card p,.neural-validation p{font-size:.82rem;line-height:1.65;color:var(--muted);margin:0}
