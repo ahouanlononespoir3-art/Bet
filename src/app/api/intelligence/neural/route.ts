@@ -38,10 +38,17 @@ export async function GET(request: Request) {
   const upcoming = data.events
     .filter(event => event.status === "scheduled" && Number.isFinite(Date.parse(event.startsAt)) && Date.parse(event.startsAt) > now)
     .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
-  const event = (requestedId ? upcoming.find(item => item.id === requestedId) : undefined) ?? upcoming[0];
+  const registryModels = (learnedRegistry as { models?: Record<string, ModelRecord> }).models ?? {};
+  const event = (requestedId ? upcoming.find(item => item.id === requestedId) : undefined)
+    ?? upcoming.find(item => registryModels[item.sport + ":result"]?.status === "challenger-approved")
+    ?? upcoming[0];
+  const eventChoices = upcoming.slice(0, 100).map(item => ({
+    id: item.id, sport: item.sport, competition: item.competitionName,
+    home: item.home, away: item.away, startsAt: item.startsAt,
+  }));
 
   if (!event) {
-    return Response.json({ registry: publicRegistry(), status: "no-upcoming-event", event: null, trace: null,
+    return Response.json({ registry: publicRegistry(), events: eventChoices, status: "no-upcoming-event", event: null, trace: null,
       note: "Aucun match futur disponible dans le snapshot actuel." },
       { headers: { "Cache-Control": "no-store" } });
   }
@@ -60,6 +67,7 @@ export async function GET(request: Request) {
   const trace = neuralTrace(event, history);
   return Response.json({
     registry: publicRegistry(),
+    events: eventChoices,
     status: trace ? "active-model-trace" : "no-approved-model",
     event: { id: event.id, sport: event.sport, competition: event.competitionName,
       home: event.home, away: event.away, startsAt: event.startsAt },
