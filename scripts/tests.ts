@@ -30,6 +30,8 @@ assert(isAllowedReminderMinutes(10));
 assert(!isAllowedReminderMinutes(7));
 const prediction=analyze(event,[...history,event],[],now);
 assert.equal(prediction.eventId,event.id);
+const preTrainingPrediction=analyze(event,[...history,event],[],now);
+assert(!preTrainingPrediction.votes.some(v=>v.source==="Neural challenger"),"A model trained after kickoff must never influence that historical match.");
 const historicalNoNeural=analyze(event,[...history,event],[],now,{}, {temperature:1,observations:0}, {disableNeural:true});
 assert(!historicalNoNeural.votes.some(v=>v.source==="Neural challenger"),"Historical backtests must be able to exclude models trained on later data.");
 const neuralInspection=inspectNeuralNetwork(event,[...history,event],now);
