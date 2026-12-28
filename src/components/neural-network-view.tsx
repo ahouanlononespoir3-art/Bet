@@ -207,7 +207,8 @@ export function NeuralNetworkView({initialEventId=null,approvedModels=[],trained
       .neural-registry-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
       .neural-registry-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px;background:var(--surface-2);border-radius:10px}
       .neural-registry-item>div{display:grid;gap:4px}.neural-registry-item strong{font-size:.78rem}.neural-registry-item small{font-size:.65rem;color:var(--muted)}.neural-registry-item>div:last-child{text-align:right}.neural-registry-item b{font-size:.9rem;color:#35b98b}
-\n      .neural-trace-card{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:22px;display:grid;gap:18px}
+
+      .neural-trace-card{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:22px;display:grid;gap:18px}
       .neural-trace-head{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;flex-wrap:wrap}
       .neural-trace-head h2{font-size:1.12rem;margin:6px 0}.neural-trace-head p{font-size:.8rem;color:var(--muted);max-width:620px;margin:0;line-height:1.5}
       .neural-match-picker{display:grid;gap:6px;font-size:.72rem;color:var(--muted);min-width:min(100%,280px)}
