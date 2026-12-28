@@ -362,7 +362,7 @@ export function settle(event: MoneyEvent, pick: Pick): "win" | "loss" | "pending
   if(pick.market==="total") {
     const line=marketLine(pick.label);
     if(line===null) return "pending";
-    win=pick.selection===(h+a>line?"over":"under");
+    if(h+a===line) return "pending"; // Integer-line push: do not invent a win or loss.\n    win=pick.selection===(h+a>line?"over":"under");
   }
   if(pick.market==="handicap") {
     const spread=marketLine(pick.label);
