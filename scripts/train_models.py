@@ -44,8 +44,12 @@ def outcome(event):
 def feature_vector(event, history):
     home, away = event.get("home"), event.get("away")
     sport = event.get("sport")
+    # Match the production engine's information cutoff exactly. A result is
+    # usable only 4h after a known kickoff, or 24h after an unknown-time fixture.
+    target = parse_date(event.get("startsAt", ""))
     prior = [e for e in history if e.get("status") == "finished" and e.get("score")
-             and parse_date(e.get("startsAt", "")) < parse_date(event.get("startsAt", ""))]
+             and parse_date(e.get("startsAt", "")) +
+             (4 * 3600 if e.get("timeKnown", False) else 24 * 3600) < target]
     def team_stats(team):
         rows = [e for e in prior if team in (e.get("home"), e.get("away"))][-12:]
         if not rows:
