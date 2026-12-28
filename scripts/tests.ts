@@ -56,6 +56,13 @@ const homeWinPick:Pick={market:"result",selection:"home",label:"Home",probabilit
 assert.equal(settle(football("done","A","B","2024-03-01",[2,1]),homeWinPick),"win","A home result pick must settle as won when the home team wins.");
 assert.equal(settle(football("unknown","A","B","2024-03-01"),prediction.picks[0]),"pending");
 assert.equal(settle({...event,status:"postponed"},prediction.picks[0]),"void");
+const basketballEvent={...event,sport:"basketball" as const,home:"Home Hoops",away:"Away Hoops",score:[102,100] as [number,number],status:"finished" as const};
+assert.equal(settle(basketballEvent,{market:"handicap",selection:"away",label:"5,5 · Away Hoops +5,5",probability:.7}),"win","Basketball handicap must settle using the actual published +5.5 line.");
+assert.equal(settle(basketballEvent,{market:"handicap",selection:"home",label:"Home Hoops −3,5 points",probability:.7}),"loss","A home -3.5 handicap must not be settled with a generic basketball line.");
+assert.equal(settle({...basketballEvent,score:[105,100]},{market:"handicap",selection:"home",label:"Home Hoops −5 points",probability:.7}),"pending","A whole-point handicap push must not be mislabeled as a loss.");
+assert.equal(settle(basketballEvent,{market:"handicap",selection:"away",label:"Away Hoops handicap",probability:.7}),"pending","A handicap without a verifiable line must remain pending.");
+assert.equal(settle({...basketballEvent,score:[110,100]},{market:"total",selection:"over",label:"Plus de 205,5 points",probability:.7}),"win","Totals must settle against the line printed in the market label.");
+
 const nba={...event,id:"nba",sport:"basketball" as const,competition:"nba",competitionName:"NBA",home:"H",away:"V"};
 const nbap=analyze(nba,[],[],now);
 assert(nbap.picks.length>=1,"Basketball must expose at least one qualifying winner outcome.");
