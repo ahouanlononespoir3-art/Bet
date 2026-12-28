@@ -92,7 +92,7 @@ export function inspectNeuralNetwork(event:MoneyEvent, history:MoneyEvent[], now
   };
   const hs=stats(event.home),as=stats(event.away);
   const h2h=past.filter(e=>e.home!==e.away&&((e.home===event.home&&e.away===event.away)||(e.home===event.away&&e.away===event.home))).slice(0,8);
-  const h2hHome=h2h.map(e=>{const winner=e.score![0]>e.score![1]?"home":e.score![0]<e.score![1]?"away":"draw";return winner==="draw"?.5:((winner==="home"&&e.home===event.home)||(winner==="away"&&e.away===event.home)?1:0);});
+  const h2hHome:number[]=h2h.map(e=>{const winner=e.score![0]>e.score![1]?"home":e.score![0]<e.score![1]?"away":"draw";return winner==="draw"?.5:((winner==="home"&&e.home===event.home)||(winner==="away"&&e.away===event.home)?1:0);});
   const x=[...hs,...as,hs[0]-as[0],hs[1]-as[2],as[1]-hs[2],h2hHome.length?h2hHome.reduce((a,b)=>a+b,0)/h2hHome.length:.5,Math.min(h2h.length,8)/8,Math.min(past.length,100)/100];
   const classNames=sports[event.sport].draw?["Victoire domicile","Match nul","Victoire extérieur"]:["Victoire domicile","Victoire extérieur"];
   const expectedClasses=sports[event.sport].draw?["home","draw","away"]:["home","away"];
