@@ -53,13 +53,15 @@ export function NeuralNetworkView() {
   const [registryLoading,setRegistryLoading]=useState(true);
   useEffect(()=>{
     let active=true;
+    setRegistryLoading(true);
+    setDiagnostics(null);
     const endpoint=selectedEventId
       ? "/api/intelligence/neural?eventId="+encodeURIComponent(selectedEventId)
       : "/api/intelligence/neural";
     fetch(endpoint,{cache:"no-store"})
       .then(response=>response.ok?response.json():Promise.reject(new Error("registry unavailable")))
       .then(data=>{if(active){setRegistry(data.registry as NeuralRegistry);setDiagnostics(data as NeuralDiagnostics);}})
-      .catch(()=>{if(active)setRegistry(null);})
+      .catch(()=>{if(active){setRegistry(null);setDiagnostics(null);}})
       .finally(()=>{if(active)setRegistryLoading(false);});
     return()=>{active=false;};
   },[selectedEventId]);
