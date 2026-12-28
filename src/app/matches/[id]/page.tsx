@@ -135,6 +135,25 @@ export default async function Match({params}:{params:Promise<{id:string}>}) {
           </div>}
           {!outcomes.length&&!detailedPicks.length&&<p className="muted">Aucune prédiction ne dépasse actuellement 46 % pour cette rencontre.</p>}
           <div className="prediction-model-footer"><Confidence prediction={p}/><p>{p.explanation}</p></div>
+          {p.neuralTrace&&<section className="panel neural-live-trace">
+            <div className="detail-section-title">Traçabilité du réseau neuronal</div>
+            <p>Valeurs réelles calculées pour cette rencontre. Modèle validé sur {p.neuralTrace.observations} observations · Brier {p.neuralTrace.validationBrier.toFixed(4)} contre {p.neuralTrace.baselineBrier.toFixed(4)} pour la référence.</p>
+            <div className="market-row"><strong>Entrées ({p.neuralTrace.inputs.length})</strong><span>Valeurs normalisées</span></div>
+            {p.neuralTrace.inputs.map(input=><div className="market-row" key={input.name}><span>{input.name}</span><b>{input.value.toFixed(4)}</b></div>)}
+            <div className="market-row"><strong>Neurones cachés ({p.neuralTrace.hidden.length})</strong><span>Activation tanh</span></div>
+            {p.neuralTrace.hidden.map(neuron=><details key={neuron.index}>
+              <summary>Neurone caché {neuron.index+1} · activation {neuron.activation.toFixed(4)}</summary>
+              <p>Biais : {neuron.bias.toFixed(5)}</p>
+              <p>Poids entrants : {neuron.weights.map((weight,index)=>"E"+(index+1)+" "+weight.toFixed(4)).join(" · ")}</p>
+            </details>)}
+            <div className="market-row"><strong>Sorties ({p.neuralTrace.outputs.length})</strong><span>Softmax</span></div>
+            {p.neuralTrace.outputs.map(output=><details key={output.selection}>
+              <summary>{resultNames(output.selection)} · {(output.probability*100).toFixed(2)} %</summary>
+              <p>Logit : {output.logit.toFixed(5)} · Biais : {output.bias.toFixed(5)}</p>
+              <p>Poids entrants : {output.weights.map((weight,index)=>"N"+(index+1)+" "+weight.toFixed(4)).join(" · ")}</p>
+            </details>)}
+          </section>}
+          <Link className="neural-explorer-link" href={"/intelligence?eventId="+encodeURIComponent(id)}>Explorer le réseau neuronal 3D de cette rencontre →</Link>
           {p.warnings?.length?<section className="notice"><strong>Qualité des données : {p.dataQuality==="good"?"bonne":p.dataQuality==="medium"?"moyenne":"limitée"}</strong><ul>{p.warnings.map((warning,i)=><li key={i}>{warning}</li>)}</ul></section>:null}
         </section>
         <section className="panel"><h2>Forme récente</h2>{past.length?past.map(x=><div className="market-row" key={x.id}><span>{x.home} — {x.away}</span><b>{x.score?.join(" – ")}</b></div>):<p className="muted">Historique insuffisant pour ces équipes.</p>}</section>

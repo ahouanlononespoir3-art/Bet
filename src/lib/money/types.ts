@@ -8,12 +8,19 @@ export type MoneyEvent = {
 export type Pick = { market: "result" | "double" | "total25" | "btts" | "total" | "handicap"; selection: string; label: string; probability: number };
 export type Vote = { source: string; selection: string; weight: number };
 export type ModelComponent = { model: string; probabilities: Record<string, number> };
+export type NeuralTrace = {
+  sport: Sport; observations: number; validationBrier: number; baselineBrier: number;
+  inputs: { name: string; value: number }[];
+  hidden: { index: number; activation: number; bias: number; weights: number[] }[];
+  outputs: { selection: string; logit: number; probability: number; bias: number; weights: number[] }[];
+};
 export type Prediction = {
   eventId: string; generatedAt: string; picks: Pick[]; outcomes?: {selection: string; label: string; probability: number}[]; confidence: number;
   sample: number; agreement: number | null; votes: Vote[]; explanation: string;
   dataQuality?: "low" | "medium" | "good"; warnings?: string[];
   calibration?: { method: "temperature-scaling"; temperature: number; observations: number };
   components?: ModelComponent[];
+  neuralTrace?: NeuralTrace;
 };
 export type ExternalTip = { eventId: string; source: string; market: string; selection: string; label: string; probability: number | null; publishedAt: string; url: string; weight: number };
 export type Provider = { id: string; name: string; url: string; state: "ok" | "limited" | "error" | "disabled"; count: number; checkedAt: string; detail: string };
