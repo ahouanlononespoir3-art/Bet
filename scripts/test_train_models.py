@@ -2,7 +2,7 @@
 from train_models import FEATURE_NAMES, HIDDEN_SIZE, brier, feature_vector, init_net, predict
 
 
-def event(event_id, date, home, away, score, sport="football"):
+def event(event_id, date, home, away, score, sport="football", time_known=True):
     return {
         "id": event_id, "sport": sport, "competition": "test-league",
         "home": home, "away": away, "startsAt": date,
@@ -65,3 +65,14 @@ def test_trained_topology_matches_interactive_explorer():
     assert all(len(row) == 8 for row in network["w2"])
     assert len(probabilities) == 3
     assert abs(sum(probabilities) - 1.0) < 1e-9
+
+def test_information_cutoff_matches_live_engine_four_and_twenty_four_hours():
+    target = event("target", "2024-01-10T12:00:00Z", "A", "Z", [0, 0])
+    recent_known = event("recent-known", "2024-01-10T10:00:00Z", "A", "B", [0, 99], time_known=True)
+    old_known = event("old-known", "2024-01-10T06:00:00Z", "A", "C", [3, 0], time_known=True)
+    recent_unknown = event("recent-unknown", "2024-01-09T12:00:00Z", "A", "D", [0, 99], time_known=False)
+    old_unknown = event("old-unknown", "2024-01-09T11:00:00Z", "A", "E", [2, 0], time_known=False)
+
+    expected = feature_vector(target, [old_known, old_unknown])
+    actual = feature_vector(target, [recent_known, old_known, recent_unknown, old_unknown])
+    assert actual == expected
