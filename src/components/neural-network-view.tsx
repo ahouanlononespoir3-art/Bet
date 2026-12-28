@@ -73,6 +73,7 @@ export function NeuralNetworkView({ approvedModels = [], trainedAt = null, activ
           {layers.map((layer,li)=><div className={"neural-layer neural-layer-"+li} key={layer.title} style={{left:(layer.x/10)+"%",transform:"translateX(-50%) translateZ("+([-105,0,105][li])+"px)"}}>
             <div className="neural-layer-label"><strong>{layer.title}</strong><small>{layer.subtitle}</small></div>
             {layer.labels.map((item,i)=>{
+              if(li===2 && activeTrace && i>=activeTrace.outputs.length) return null;
               const neuron=neurons.find(n=>n.id===li+"-"+i)!;
               const active=selected.id===neuron.id;
               return <button type="button" aria-label={"Examiner "+neuron.title} aria-pressed={active} className={"neural-node-wrap"+(active?" is-selected":"")} key={neuron.id} style={{top:(yAt(i,layer.labels.length)/4.6)+"%"}} onPointerDown={e=>e.stopPropagation()} onClick={()=>setSelected(neuron)}>
@@ -88,7 +89,7 @@ export function NeuralNetworkView({ approvedModels = [], trainedAt = null, activ
     </section>
     <section className="neural-detail" aria-live="polite">
       <div className="neural-detail-icon" style={{"--detail-color":selected.color} as CSSProperties}>●</div>
-      <div className="neural-detail-copy"><span className="neural-kicker">{selected.role} · NEURONE SÉLECTIONNÉ</span><h2>{selectedTitle}</h2><p>{selected.detail}</p><small>{selected.role==="ENTRÉES"?"Variable fournie au réseau avant le calcul.":selected.role==="COUCHE CACHÉE"?"Activation interne issue des poids appris par rétropropagation.":"Valeur probabiliste produite par la couche de sortie."}</small></div>
+      <div className="neural-detail-copy"><span className="neural-kicker">{selected.role} · NEURONE SÉLECTIONNÉ</span><h2>{selectedTitle}</h2><p>{selected.detail}</p><small>{selected.role==="ENTRÉES"?"Variable fournie au réseau avant le calcul.":selected.role==="COUCHE CACHÉE"?"Activation interne issue des poids appris par rétropropagation.":"Valeur probabiliste produite par la couche de sortie."}</small>{activeTrace&&selectedTrace&&<div className="neural-actual-value"><strong>Valeur calculée : {("value" in selectedTrace ? selectedTrace.value : "activation" in selectedTrace ? selectedTrace.activation : selectedTrace.probability).toFixed(5)}</strong><small>{"bias" in selectedTrace ? "Biais : "+selectedTrace.bias.toFixed(5)+" · Poids : "+selectedTrace.weights.map(value=>value.toFixed(3)).join(" / ") : "Variable d’entrée réellement fournie au modèle."}</small></div>}</div>
       <span className="neural-index">N° {neurons.findIndex(n=>n.id===selected.id)+1} / {neurons.length}</span>
     </section>
     <section className="neural-info-grid">
