@@ -1,11 +1,5 @@
 name: Apprentissage autonome MONEY
 on:
-  push:
-    branches: [main]
-    paths:
-      - "scripts/train_models.py"
-      - "data/snapshot.json"
-      - ".github/workflows/autonomous-training.yml"
   schedule:
     - cron: "43 */6 * * *"
   workflow_dispatch:
