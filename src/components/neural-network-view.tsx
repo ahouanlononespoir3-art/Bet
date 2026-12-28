@@ -18,13 +18,13 @@ const layers = [
     ["Forme extérieur","Points récents obtenus par l'équipe visiteuse."],
     ["Attaque extérieur","Moyenne de buts marqués par l'équipe visiteuse."],
     ["Défense extérieur","Moyenne de buts encaissés par l'équipe visiteuse."],
-    ["Différence de forme","Écart de forme entre les deux équipes."],
-    ["Différence d'attaque","Attaque domicile comparée à la défense adverse."],
-    ["Différence de défense","Attaque visiteuse comparée à la défense domicile."],
-    ["Confrontations directes","Part des confrontations favorables à l'équipe domicile."],
-    ["Échantillon H2H","Nombre de confrontations directes disponibles."],
-    ["Historique de ligue","Profondeur des résultats historiques de la compétition."],
-    ["Contexte de forme","Écart de forme normalisé entre les deux équipes, calculé sur leurs résultats récents."]
+    ["Échantillon extérieur","Nombre de matchs récents utilisés pour mesurer la forme de l'équipe visiteuse."],
+    ["Différence de forme","Écart du taux de points récents entre domicile et extérieur."],
+    ["Attaque domicile / défense extérieure","Attaque récente de l'équipe à domicile comparée aux buts concédés par l'adversaire."],
+    ["Attaque extérieure / défense domicile","Attaque récente de l'équipe visiteuse comparée aux buts concédés par le domicile."],
+    ["Taux H2H domicile","Part des confrontations directes gagnées par l'équipe à domicile, avec 0,5 pour un nul."],
+    ["Échantillon H2H","Nombre de confrontations directes disponibles, normalisé sur huit matchs."],
+    ["Profondeur historique","Volume de résultats antérieurs disponibles dans la compétition, plafonné à 100."]
   ] },
   { title: "COUCHE CACHÉE", subtitle: "jusqu’à 16 neurones · tanh", x: 500, color: "#35c995", labels: Array.from({length:16},(_,i)=>["Neurone caché "+(i+1),"Combine plusieurs signaux pondérés. La fonction tanh transforme leur somme en activation non linéaire."] as const) },
   { title: "SORTIES", subtitle: "2 ou 3 probabilités", x: 885, color: "#f1b85b", labels: [
