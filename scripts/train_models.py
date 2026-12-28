@@ -37,8 +37,11 @@ def outcome(event):
 def feature_vector(event, history):
     home, away = event.get("home"), event.get("away")
     sport = event.get("sport")
+    target_cutoff = parse_date(event.get("startsAt", ""))
     prior = [e for e in history if e.get("status") == "finished" and e.get("score")
-             and parse_date(e.get("startsAt", "")) < parse_date(event.get("startsAt", ""))]
+             and parse_date(e.get("startsAt", "")) < target_cutoff
+             and parse_date(e.get("startsAt", "")) +
+                 (4 * 3600 if e.get("timeKnown", False) else 24 * 3600) < target_cutoff]
     def team_stats(team):
         rows = [e for e in prior if team in (e.get("home"), e.get("away"))][-12:]
         if not rows:
@@ -98,7 +101,22 @@ def train(rows, hidden, lr, epochs, seed, class_count):
 
 def brier(rows, predictor):
     if not rows: return None
-    return sum(sum((predictor(x)[j]-(1 if y==j else 0))**2 for j in range(len(predictor(x)))) for x,y in rows)/len(rows)
+    total = 0.0
+    for x, y in rows:
+        probabilities = predictor(x)
+        total += sum((probabilities[j] - (1.0 if y == j else 0.0)) ** 2
+                     for j in range(len(probabilities)))
+    return total / len(rows)
+
+def chronological_partitions(rows):
+    """Return train, tuning and untouched test partitions in strict time order."""
+    n = len(rows)
+    train_end = int(n * 0.70)
+    tune_end = int(n * 0.85)
+    if train_end < 100 or tune_end - train_end < 30 or n - tune_end < 30:
+        return None
+    return rows[:train_end], rows[train_end:tune_end], rows[tune_end:]
+
 
 def baseline(train_rows, class_count):
     counts=[1]*class_count
@@ -112,7 +130,7 @@ def main():
     events=snapshot.get("events",[])
     finished=sorted([e for e in events if e.get("status")=="finished" and outcome(e) is not None],
                     key=lambda e:parse_date(e.get("startsAt","")))
-    registry={"version":1,"trainedAt":datetime.now(timezone.utc).isoformat(),"policy":"chronological-holdout; promote only on lower Brier; no external training dependency","models":{}}
+    registry={"version":1,"trainedAt":datetime.now(timezone.utc).isoformat(),"policy":"chronological train/tune/test; hyperparameters selected on tuning period; promotion only on untouched final-test Brier improvement of at least 2%","models":{}}
     grouped=defaultdict(list)
     by_competition=defaultdict(list)
     for event in finished:
@@ -128,35 +146,51 @@ def main():
         if n < MIN_ROWS: 
             registry["models"][sport+":result"]={"status":"insufficient-data","observations":n,"minimum":MIN_ROWS}
             continue
-        split=max(int(n*0.8),n-500)
-        train_rows=[(x,y) for _,x,y in rows[:split]]
-        valid_rows=[(x,y) for _,x,y in rows[split:]]
-        if len(valid_rows)<40:
-            registry["models"][sport+":result"]={"status":"insufficient-validation-data","observations":n}
+        # Three chronological partitions: candidate selection never sees the
+        # final test period. This prevents hyperparameter-selection leakage.
+        partitions=chronological_partitions(rows)
+        if partitions is None:
+            registry["models"][sport+":result"]={"status":"insufficient-validation-data","observations":n,
+                "required":"at least 100 training, 30 tuning and 30 untouched test rows"}
             continue
+        train_part,tune_part,test_part=partitions
+        train_rows=[(x,y) for _,x,y in train_part]
+        tune_rows=[(x,y) for _,x,y in tune_part]
+        final_train_rows=[(x,y) for _,x,y in train_part+tune_part]
+        test_rows=[(x,y) for _,x,y in test_part]
         class_count=3 if sport in DRAW_SPORTS else 2
         classes=["home","draw","away"] if class_count==3 else ["home","away"]
-        base=baseline(train_rows,class_count); base_score=brier(valid_rows,base)
         candidates=[]
         for hidden in (8,16):
             for lr in (0.003,0.01):
-                net=train(train_rows,hidden,lr,12,SEED+hidden+int(lr*10000),class_count)
-                score=brier(valid_rows,lambda x,n=net:predict(n,x))
-                candidates.append((score,hidden,lr,net))
-        candidates.sort(key=lambda c:c[0])
-        score,hidden,lr,net=candidates[0]
-        # A meaningful, conservative promotion gate; otherwise retain incumbent.
+                candidate=train(train_rows,hidden,lr,12,SEED+hidden+int(lr*10000),class_count)
+                score=brier(tune_rows,lambda x,n=candidate:predict(n,x))
+                candidates.append((score,hidden,lr))
+        candidates=[candidate for candidate in candidates if candidate[0] is not None and math.isfinite(candidate[0])]
+        if not candidates:
+            registry["models"][sport+":result"]={"status":"training-failed","observations":n}
+            continue
+        candidates.sort(key=lambda candidate:candidate[0])
+        tune_score,hidden,lr=candidates[0]
+        # Refit the selected configuration on train+tuning data, then evaluate
+        # exactly once on the untouched latest chronological test segment.
+        net=train(final_train_rows,hidden,lr,12,SEED+hidden+int(lr*10000),class_count)
+        base=baseline(final_train_rows,class_count)
+        base_score=brier(test_rows,base)
+        score=brier(test_rows,lambda x,n=net:predict(n,x))
         wins=score is not None and base_score is not None and score < base_score*0.98
         registry["models"][sport+":result"]={
             "status":"challenger-approved" if wins else "challenger-rejected",
-            "market":"result","observations":n,"trainingObservations":len(train_rows),
-            "validationObservations":len(valid_rows),"validationBrier":round(score,6),
-            "baselineBrier":round(base_score,6),"improvement":round((base_score-score)/base_score,6) if base_score else 0,
+            "observations":n,"trainingObservations":len(final_train_rows),
+            "tuningObservations":len(tune_rows),"validationObservations":len(test_rows),
+            "tuningBrier":round(tune_score,6),"validationBrier":round(score,6),
+            "baselineBrier":round(base_score,6),
+            "improvement":round((base_score-score)/base_score,6) if base_score else 0,
             "architecture":{"type":"mlp-tanh-softmax","inputSize":len(rows[0][1]),"hiddenSize":hidden,"classes":classes},
             "learningRate":lr,
             "featureNames":["home_points_rate","home_goals_for_scaled","home_goals_against_scaled","home_sample","away_points_rate","away_goals_for_scaled","away_goals_against_scaled","away_sample","points_rate_diff","home_attack_vs_away_defence","away_attack_vs_home_defence","h2h_home_rate","h2h_sample","sport_history_depth"],
             "network":net if wins else None,
-            "promotionRule":"Validation Brier must improve by at least 2% over smoothed frequency baseline."
+            "promotionRule":"Untouched final chronological test Brier must improve by at least 2% over smoothed frequency baseline."
         }
         promoted += int(wins)
     registry["summary"]={"sportsEvaluated":len(grouped),"approvedChallengers":promoted,

@@ -1,7 +1,7 @@
 name: Contrôles qualité
 on:
   push:
-    branches: [main, refonte-v2]
+    branches: [main, refonte-v2, feat/interactive-3d-neural-explorer, feat/neural-network-3d-dashboard, fix/neural-training-leakage]
   pull_request:
     branches: [main, "feat/**"]
 permissions:
@@ -42,4 +42,41 @@ jobs:
       - run: python -m compileall -q backend scripts
       - name: Tester le pipeline réel d’apprentissage neural
         run: python scripts/train_models.py
-      - run: python -m pytest -q backend/tests scripts/test_api_sports.py scripts/test_external_tips.py scripts/test_authorised_site_tips.py scripts/test_public_site_sources.py scripts/test_one_xbet_feed.py
+      - name: Archiver le registre neural évalué
+        uses: actions/upload-artifact@v4
+        with:
+          name: money-neural-training-registry
+          path: data/learned-models.json
+          if-no-files-found: error
+          retention-days: 30
+      - run: python -m pytest -q backend/tests scripts/test_api_sports.py scripts/test_external_tips.py scripts/test_authorised_site_tips.py scripts/test_public_site_sources.py scripts/test_one_xbet_feed.py scripts/test_train_models.py
+
+  persist-neural-registry:
+    needs: [application, backend]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/interactive-3d-neural-explorer'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          persist-credentials: true
+      - name: Récupérer le registre évalué
+        uses: actions/download-artifact@v4
+        with:
+          name: money-neural-training-registry
+          path: /tmp/neural-registry
+      - name: Enregistrer les poids validés dans la branche de travail
+        run: |
+          mkdir -p data
+          cp /tmp/neural-registry/learned-models.json data/learned-models.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet -- data/learned-models.json; then
+            echo "Le registre neural est déjà à jour."
+          else
+            git add data/learned-models.json
+            git commit -m "ml: enregistrer les challengers validés"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi

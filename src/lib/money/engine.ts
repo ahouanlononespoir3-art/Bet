@@ -13,7 +13,22 @@ function sigmoid(x: number) { return 1/(1+Math.exp(-x)); }
 type LearnedNetwork = { w1:number[][]; b1:number[]; w2:number[][]; b2:number[] };
 type LearnedEntry = { status?:string; network?:LearnedNetwork|null; architecture?:{inputSize:number}; validationBrier?:number; baselineBrier?:number; observations?:number };
 const learnedModels = (learnedRegistry as {models?:Record<string,LearnedEntry>}).models ?? {};
-function neuralProbabilities(event:MoneyEvent, past:MoneyEvent[]): number[] | null {
+const NEURAL_FEATURE_NAMES = [
+  "home_points_rate","home_goals_for_scaled","home_goals_against_scaled","home_sample",
+  "away_points_rate","away_goals_for_scaled","away_goals_against_scaled","away_sample",
+  "points_rate_diff","home_attack_vs_away_defence","away_attack_vs_home_defence",
+  "h2h_home_rate","h2h_sample","sport_history_depth"
+] as const;
+
+export type NeuralTrace = {
+  sport: MoneyEvent["sport"];
+  eventId: string;
+  inputs: {name:string;value:number}[];
+  hidden: {activation:number; contributions:number[]}[];
+  outputs: {selection:string;probability:number;contributions:number[]}[];
+};
+
+export function neuralTrace(event:MoneyEvent, past:MoneyEvent[]): NeuralTrace | null {
   const entry=learnedModels[event.sport+":result"];
   const net=entry?.network;
   if(entry?.status!=="challenger-approved" || !net || entry.observations===undefined ||
@@ -24,7 +39,8 @@ function neuralProbabilities(event:MoneyEvent, past:MoneyEvent[]): number[] | nu
     if(!rows.length) return [0.5,0,0,0];
     let pts=0,gf=0,ga=0;
     for(const e of rows) {
-      const home=e.home===team, own=e.score![home?0:1], opp=e.score![home?1:0];
+      if(!e.score)continue;
+      const home=e.home===team, own=e.score[home?0:1], opp=e.score[home?1:0];
       gf+=own; ga+=opp; pts+=own===opp?1:own>opp?3:0;
     }
     return [pts/(rows.length*3),gf/rows.length/4,ga/rows.length/4,Math.min(rows.length,12)/12];
@@ -39,13 +55,32 @@ function neuralProbabilities(event:MoneyEvent, past:MoneyEvent[]): number[] | nu
   const x=[...hs,...aw,hs[0]-aw[0],hs[1]-aw[2],aw[1]-hs[2],
     h2hHome.length?h2hHome.reduce((a,b)=>a+b,0)/h2hHome.length:.5,
     Math.min(h2h.length,8)/8,Math.min(past.length,100)/100];
-  if(x.length!==entry.architecture?.inputSize || net.w1.some(row=>row.length!==x.length) ||
-     net.w2.length!==(sports[event.sport].draw?3:2) || net.b2.length!==(sports[event.sport].draw?3:2)) return null;
+  const outputCount=sports[event.sport].draw?3:2;
+  if(x.length!==entry.architecture?.inputSize || !net.w1.length ||
+     net.w1.some(row=>!Array.isArray(row)||row.length!==x.length||row.some(value=>!Number.isFinite(value))) ||
+     net.w2.length!==outputCount || net.b2.length!==outputCount ||
+     net.w1.length!==net.b1.length || net.b1.some(value=>!Number.isFinite(value)) ||
+     net.w2.some(row=>!Array.isArray(row)||row.length!==net.w1.length||row.some(value=>!Number.isFinite(value))) ||
+     net.b2.some(value=>!Number.isFinite(value))) return null;
   const hidden=net.w1.map((row,i)=>Math.tanh(row.reduce((s,w,j)=>s+w*x[j],net.b1[i]??0)));
   const logits=net.w2.map((row,i)=>row.reduce((s,w,j)=>s+w*hidden[j],net.b2[i]??0));
   const max=Math.max(...logits), ex=logits.map(v=>Math.exp(Math.max(-40,Math.min(40,v-max))));
   const sum=ex.reduce((a,b)=>a+b,0);
-  return sum>0?ex.map(v=>v/sum):null;
+  if(!Number.isFinite(sum)||sum<=0)return null;
+  const probabilities=ex.map(v=>v/sum);
+  const selections=sports[event.sport].draw?["home","draw","away"]:["home","away"];
+  return {
+    sport:event.sport,eventId:event.id,
+    inputs:NEURAL_FEATURE_NAMES.map((name,i)=>({name,value:x[i]})),
+    hidden:hidden.map((activation,k)=>({activation,contributions:net.w1[k].map((weight,j)=>weight*x[j])})),
+    outputs:probabilities.map((probability,k)=>({selection:selections[k],probability,
+      contributions:net.w2[k].map((weight,j)=>weight*hidden[j])}))
+  };
+}
+
+function neuralProbabilities(event:MoneyEvent, past:MoneyEvent[]): number[] | null {
+  const trace=neuralTrace(event,past);
+  return trace?.outputs.map(output=>output.probability) ?? null;
 }
 
 
