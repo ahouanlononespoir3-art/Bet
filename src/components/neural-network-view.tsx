@@ -154,7 +154,7 @@ export function NeuralNetworkView() {
     <section className="neural-detail" aria-live="polite">
       <div className="neural-detail-icon" style={{"--detail-color":selected.color} as CSSProperties}>●</div>
       <div className="neural-detail-copy"><span className="neural-kicker">{selected.role} · NEURONE SÉLECTIONNÉ</span><h2>{selected.title}</h2><p>{selected.detail}</p><small>{selected.role==="ENTRÉES"?"Variable fournie au réseau avant le calcul.":selected.role==="COUCHE CACHÉE"?"Activation interne issue des poids appris par rétropropagation.":"Valeur probabiliste produite par la couche de sortie."}</small>
-        {selectedTraceValue!==undefined&&<div className="neural-live-value"><strong>{selectedLayer===2?"Probabilité calculée":selectedLayer===1?"Activation tanh réelle":"Valeur d’entrée réelle"} : {selectedLayer===2?(selectedTraceValue*100).toFixed(2)+" %":selectedTraceValue.toFixed(5)}</strong>
+        {selectedTraceValue!==undefined&&<div className="neural-live-value"><strong>{selectedLayer===2?"Sortie du réseau (avant mélange MONEY)":selectedLayer===1?"Activation tanh réelle":"Valeur d’entrée réelle"} : {selectedLayer===2?(selectedTraceValue*100).toFixed(2)+" %":selectedTraceValue.toFixed(5)}</strong>
           {selectedTraceContributions.length>0&&<div className="neural-contributors"><span>Contributions principales :</span>{selectedTraceContributions.map(item=><span key={item.name}>{item.name} ({item.value>=0?"+":""}{item.value.toFixed(4)})</span>)}</div>}
         </div>}
       </div>
