@@ -119,8 +119,9 @@ export function NeuralNetworkView() {
           {layers.map((layer,li)=><div className={"neural-layer neural-layer-"+li} key={layer.title} style={{left:(layer.x/10)+"%",transform:"translateX(-50%) translateZ("+([-105,0,105][li])+"px)"}}>
             <div className="neural-layer-label"><strong>{layer.title}</strong><small>{layer.subtitle}</small></div>
             {(li===1 && trace ? layer.labels.slice(0,trace.hidden.length)
-              : li===2 && trace && trace.outputs.length===2 ? [layer.labels[0],layer.labels[2]]
-              : layer.labels).map((item,i)=>{
+              : li===2 && ((trace && trace.outputs.length===2) || (!trace && diagnostics?.event && !["football","australian-football","rugby","handball"].includes(diagnostics.event.sport)))
+                ? [layer.labels[0],layer.labels[2]]
+                : layer.labels).map((item,i)=>{
               const neuron:Neuron={id:li+"-"+i,title:item[0],detail:item[1],role:layer.title,color:layer.color,x:layer.x,y:yAt(i,layer.labels.length)};
               const active=selected.id===neuron.id;
               return <button type="button" aria-label={"Examiner "+neuron.title} aria-pressed={active} className={"neural-node-wrap"+(active?" is-selected":"")} key={neuron.id} style={{top:(yAt(i,layer.labels.length)/4.6)+"%"}} onPointerDown={e=>e.stopPropagation()} onClick={()=>setSelected(neuron)}>
