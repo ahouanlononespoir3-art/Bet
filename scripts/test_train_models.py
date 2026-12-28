@@ -6,7 +6,7 @@ def event(event_id, date, home, away, score, sport="football", time_known=True):
     return {
         "id": event_id, "sport": sport, "competition": "test-league",
         "home": home, "away": away, "startsAt": date,
-        "status": "finished", "score": score,
+        "status": "finished", "score": score, "timeKnown": time_known,
     }
 
 
