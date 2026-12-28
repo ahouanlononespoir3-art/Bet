@@ -11,7 +11,7 @@ function poisson(lambda: number, max = 16) {
 function sigmoid(x: number) { return 1/(1+Math.exp(-x)); }
 
 type LearnedNetwork = { w1:number[][]; b1:number[]; w2:number[][]; b2:number[] };
-type LearnedEntry = { status?:string; network?:LearnedNetwork|null; architecture?:{inputSize:number}; validationBrier?:number; baselineBrier?:number; observations?:number };
+type LearnedEntry = { status?:string; network?:LearnedNetwork|null; architecture?:{inputSize:number;hiddenSize?:number;classes?:string[]}; validationBrier?:number; baselineBrier?:number; observations?:number };
 const learnedModels = (learnedRegistry as {models?:Record<string,LearnedEntry>}).models ?? {};
 function neuralProbabilities(event:MoneyEvent, past:MoneyEvent[]): number[] | null {
   const entry=learnedModels[event.sport+":result"];
@@ -39,8 +39,13 @@ function neuralProbabilities(event:MoneyEvent, past:MoneyEvent[]): number[] | nu
   const x=[...hs,...aw,hs[0]-aw[0],hs[1]-aw[2],aw[1]-hs[2],
     h2hHome.length?h2hHome.reduce((a,b)=>a+b,0)/h2hHome.length:.5,
     Math.min(h2h.length,8)/8,Math.min(past.length,100)/100];
-  if(x.length!==entry.architecture?.inputSize || net.w1.some(row=>row.length!==x.length) ||
-     net.w2.length!==(sports[event.sport].draw?3:2) || net.b2.length!==(sports[event.sport].draw?3:2)) return null;
+  const expectedClasses=sports[event.sport].draw?["home","draw","away"]:["home","away"];
+  if(x.length!==entry.architecture?.inputSize || (entry.architecture.hiddenSize!==undefined&&entry.architecture.hiddenSize!==net.w1.length) ||
+     (entry.architecture.classes!==undefined&&JSON.stringify(entry.architecture.classes)!==JSON.stringify(expectedClasses)) ||
+     net.w1.length!==net.b1.length || net.w1.some(row=>row.length!==x.length) ||
+     net.w2.length!==expectedClasses.length || net.b2.length!==expectedClasses.length ||
+     net.w2.some(row=>row.length!==net.w1.length) ||
+     [...net.w1.flat(),...net.b1,...net.w2.flat(),...net.b2].some(value=>!Number.isFinite(value))) return null;
   const hidden=net.w1.map((row,i)=>Math.tanh(row.reduce((s,w,j)=>s+w*x[j],net.b1[i]??0)));
   const logits=net.w2.map((row,i)=>row.reduce((s,w,j)=>s+w*hidden[j],net.b2[i]??0));
   const max=Math.max(...logits), ex=logits.map(v=>Math.exp(Math.max(-40,Math.min(40,v-max))));
@@ -90,7 +95,11 @@ export function inspectNeuralNetwork(event:MoneyEvent, history:MoneyEvent[], now
   const h2hHome=h2h.map(e=>{const winner=e.score![0]>e.score![1]?"home":e.score![0]<e.score![1]?"away":"draw";return winner==="draw"?.5:((winner==="home"&&e.home===event.home)||(winner==="away"&&e.away===event.home)?1:0);});
   const x=[...hs,...as,hs[0]-as[0],hs[1]-as[2],as[1]-hs[2],h2hHome.length?h2hHome.reduce((a,b)=>a+b,0)/h2hHome.length:.5,Math.min(h2h.length,8)/8,Math.min(past.length,100)/100];
   const classNames=sports[event.sport].draw?["Victoire domicile","Match nul","Victoire extérieur"]:["Victoire domicile","Victoire extérieur"];
-  const shapeOk=entry.architecture?.inputSize===x.length&&net.w1.length===net.b1.length&&net.w1.every(row=>row.length===x.length)&&
+  const expectedClasses=sports[event.sport].draw?["home","draw","away"]:["home","away"];
+  const shapeOk=entry.architecture?.inputSize===x.length&&
+    (entry.architecture.hiddenSize===undefined||entry.architecture.hiddenSize===net.w1.length)&&
+    (entry.architecture.classes===undefined||JSON.stringify(entry.architecture.classes)===JSON.stringify(expectedClasses))&&
+    net.w1.length===net.b1.length&&net.w1.every(row=>row.length===x.length)&&
     net.w2.length===classNames.length&&net.b2.length===classNames.length&&net.w2.every(row=>row.length===net.w1.length)&&
     [...net.w1.flat(),...net.b1,...net.w2.flat(),...net.b2].every(Number.isFinite);
   if(!shapeOk)return waiting("Architecture du modèle incompatible avec les variables de cette rencontre.");
