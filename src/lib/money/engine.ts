@@ -12,10 +12,13 @@ function sigmoid(x: number) { return 1/(1+Math.exp(-x)); }
 
 type LearnedNetwork = { w1:number[][]; b1:number[]; w2:number[][]; b2:number[] };
 type LearnedEntry = { status?:string; network?:LearnedNetwork|null; architecture?:{inputSize:number;hiddenSize?:number;classes?:string[]}; validationBrier?:number; baselineBrier?:number; observations?:number };
-const learnedModels = (learnedRegistry as {models?:Record<string,LearnedEntry>}).models ?? {};
+const learnedRegistryData=learnedRegistry as {trainedAt?:string|null;models?:Record<string,LearnedEntry>};
+const learnedModels=learnedRegistryData.models??{};
+const learnedAt=Date.parse(learnedRegistryData.trainedAt??"");
 function neuralProbabilities(event:MoneyEvent, past:MoneyEvent[]): number[] | null {
   const entry=learnedModels[event.sport+":result"];
   const net=entry?.network;
+  if(!Number.isFinite(learnedAt)||!Number.isFinite(Date.parse(event.startsAt))||learnedAt>=Date.parse(event.startsAt)) return null;
   if(entry?.status!=="challenger-approved" || !net || entry.observations===undefined ||
      entry.observations<200 || !Number.isFinite(entry.validationBrier) ||
      !Number.isFinite(entry.baselineBrier) || (entry.validationBrier as number)>=(entry.baselineBrier as number)*.98) return null;
@@ -79,6 +82,7 @@ export function inspectNeuralNetwork(event:MoneyEvent, history:MoneyEvent[], now
     .sort((a,b)=>Date.parse(b.startsAt)-Date.parse(a.startsAt));
   const entry=learnedModels[event.sport+":result"], net=entry?.network;
   const waiting=(reason:string):NeuralInspection=>({status:"waiting",reason,sport:event.sport});
+  if(!Number.isFinite(learnedAt)||!Number.isFinite(Date.parse(event.startsAt))||learnedAt>=Date.parse(event.startsAt)) return waiting("Le challenger a été entraîné après le coup d'envoi ou sa date d'entraînement est inconnue. Aucun calcul pré-match n'est affiché.");
   if(entry?.status!=="challenger-approved"||!net) return waiting("Aucun challenger neuronal approuvé pour ce sport. L'incumbent MONEY reste utilisé.");
   if((entry.observations??0)<200||!Number.isFinite(entry.validationBrier)||!Number.isFinite(entry.baselineBrier)||
     (entry.validationBrier as number)>=(entry.baselineBrier as number)*.98)
