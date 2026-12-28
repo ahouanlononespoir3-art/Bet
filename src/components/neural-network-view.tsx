@@ -47,7 +47,7 @@ const neurons: Neuron[] = layers.flatMap((layer,li)=>layer.labels.map((item,i)=>
 const edges = layers.slice(0,-1).flatMap((layer,li) => layer.labels.flatMap((_,i) =>
   layers[li+1].labels.map((__,j)=>({x1:layer.x+14,y1:yAt(i,layer.labels.length),x2:layers[li+1].x-14,y2:yAt(j,layers[li+1].labels.length),key:li+"-"+i+"-"+j}))));
 
-export function NeuralNetworkView() {
+export function NeuralNetworkView({initialEventId=null}:{initialEventId?:string|null}) {
   const [selected,setSelected]=useState<Neuron>(neurons[0]);
   const [rotation,setRotation]=useState({x:3,y:-9});
   const [dragging,setDragging]=useState(false);
@@ -73,10 +73,10 @@ export function NeuralNetworkView() {
   useEffect(()=>{
     let cancelled=false;
     fetch("/api/v1/neural",{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("Impossible de charger les rencontres.");return r.json();})
-      .then(d=>{if(cancelled)return;const rows=Array.isArray(d.events)?d.events:[];setMatchOptions(rows);if(rows[0])setMatchId(rows[0].id);})
+      .then(d=>{if(cancelled)return;const rows=Array.isArray(d.events)?d.events:[];setMatchOptions(rows);if(initialEventId&&rows.some((row:NeuralEventOption)=>row.id===initialEventId))setMatchId(initialEventId);else if(rows[0])setMatchId(rows[0].id);})
       .catch(e=>{if(!cancelled)setInspectionError(e instanceof Error?e.message:"Erreur de chargement.");});
     return()=>{cancelled=true;};
-  },[]);
+  },[initialEventId]);
   useEffect(()=>{
     if(!matchId)return;
     let cancelled=false;setInspectionLoading(true);setInspectionError("");setInspection(null);
