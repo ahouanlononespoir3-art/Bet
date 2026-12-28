@@ -42,7 +42,9 @@ export async function GET(request: Request) {
   const event = (requestedId ? upcoming.find(item => item.id === requestedId) : undefined)
     ?? upcoming.find(item => registryModels[item.sport + ":result"]?.status === "challenger-approved")
     ?? upcoming[0];
-  const eventChoices = upcoming.slice(0, 100).map(item => ({
+  const choicePool = upcoming.slice(0, 100);
+  if (event && !choicePool.some(item => item.id === event.id)) choicePool.push(event);
+  const eventChoices = choicePool.map(item => ({
     id: item.id, sport: item.sport, competition: item.competitionName,
     home: item.home, away: item.away, startsAt: item.startsAt,
   }));
