@@ -88,6 +88,12 @@ export function NeuralNetworkView() {
       : selectedLayer===1 ? trace.hidden[selectedNeuronIndex]?.activation
       : trace.outputs[selectedNeuronIndex]?.probability
     : undefined;
+  const visibleHiddenCount=trace?.hidden.length??16;
+  const visibleOutputCount=trace?.outputs.length??(diagnostics?.event&&!["football","australian-football","rugby","handball"].includes(diagnostics.event.sport)?2:3);
+  const selectedNeuronNumber=selectedLayer===0?selectedNeuronIndex+1
+    :selectedLayer===1?14+selectedNeuronIndex+1
+    :14+visibleHiddenCount+selectedNeuronIndex+1;
+  const visibleNeuronCount=14+visibleHiddenCount+visibleOutputCount;
   const selectedTraceContributions=(trace && selectedLayer===1
     ? trace.hidden[selectedNeuronIndex]?.contributions
         .map((value,index)=>({name:trace.inputs[index]?.name??"Entrée",value}))
@@ -142,7 +148,7 @@ export function NeuralNetworkView() {
           {selectedTraceContributions.length>0&&<div className="neural-contributors"><span>Contributions principales :</span>{selectedTraceContributions.map(item=><span key={item.name}>{item.name} ({item.value>=0?"+":""}{item.value.toFixed(4)})</span>)}</div>}
         </div>}
       </div>
-      <span className="neural-index">N° {neurons.findIndex(n=>n.id===selected.id)+1} / {neurons.length}</span>
+      <span className="neural-index">N° {selectedNeuronNumber} / {visibleNeuronCount}</span>
     </section>
     <section className="neural-info-grid">
       <article className="neural-info-card"><span className="neural-info-number">01</span><h3>Entrées sportives</h3><p>Les données historiques décrivent la forme, l&apos;attaque, la défense et les confrontations.</p></article>
@@ -156,7 +162,7 @@ export function NeuralNetworkView() {
     <section className="neural-registry">
       <div className="neural-live-match">
         <span className="neural-kicker">TRACE D’UN MATCH À VENIR</span>
-        <select className="neural-event-select" aria-label="Choisir un match à analyser" value={selectedEventId || diagnostics?.event?.id || ""} onChange={event=>setSelectedEventId(event.target.value)}>
+        <select className="neural-event-select" aria-label="Choisir un match à analyser" value={selectedEventId || diagnostics?.event?.id || ""} onChange={event=>{setSelected(neurons[0]);setSelectedEventId(event.target.value);}}>
           {(diagnostics?.events??[]).map(event=><option key={event.id} value={event.id}>{event.home} – {event.away} · {event.sport} · {new Date(event.startsAt).toLocaleString("fr-FR")}</option>)}
         </select>
         {diagnostics?.event
