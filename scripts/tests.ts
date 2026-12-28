@@ -62,6 +62,7 @@ assert.equal(settle(basketballEvent,{market:"handicap",selection:"home",label:"H
 assert.equal(settle({...basketballEvent,score:[105,100]},{market:"handicap",selection:"home",label:"Home Hoops −5 points",probability:.7}),"pending","A whole-point handicap push must not be mislabeled as a loss.");
 assert.equal(settle(basketballEvent,{market:"handicap",selection:"away",label:"Away Hoops handicap",probability:.7}),"pending","A handicap without a verifiable line must remain pending.");
 assert.equal(settle({...basketballEvent,score:[110,100]},{market:"total",selection:"over",label:"Plus de 205,5 points",probability:.7}),"win","Totals must settle against the line printed in the market label.");
+assert.equal(settle({...basketballEvent,score:[100,100]},{market:"total",selection:"under",label:"Moins de 200 points",probability:.7}),"pending","A total-line push must remain pending until explicit settlement rules are known.");
 
 const nba={...event,id:"nba",sport:"basketball" as const,competition:"nba",competitionName:"NBA",home:"H",away:"V"};
 const nbap=analyze(nba,[],[],now);
