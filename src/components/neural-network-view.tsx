@@ -70,7 +70,7 @@ export function NeuralNetworkView({initialEventId=null,approvedModels=[],trained
 
   useEffect(()=>{
     let cancelled=false;
-    fetch("/api/v1/neural",{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("Impossible de charger les rencontres.");return r.json();})
+    fetch("/api/v1/neural"+(initialEventId?"?includeEventId="+encodeURIComponent(initialEventId):""),{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("Impossible de charger les rencontres.");return r.json();})
       .then(d=>{if(cancelled)return;const rows=Array.isArray(d.events)?d.events:[];setMatchOptions(rows);if(initialEventId&&rows.some((row:NeuralEventOption)=>row.id===initialEventId))setMatchId(initialEventId);else if(rows[0])setMatchId(rows[0].id);})
       .catch(e=>{if(!cancelled)setInspectionError(e instanceof Error?e.message:"Erreur de chargement.");});
     return()=>{cancelled=true;};
