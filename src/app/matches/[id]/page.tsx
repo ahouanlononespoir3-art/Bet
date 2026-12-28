@@ -135,6 +135,26 @@ export default async function Match({params}:{params:Promise<{id:string}>}) {
           </div>}
           {!outcomes.length&&!detailedPicks.length&&<p className="muted">Aucune prédiction ne dépasse actuellement 46 % pour cette rencontre.</p>}
           <div className="prediction-model-footer"><Confidence prediction={p}/><p>{p.explanation}</p></div>
+          {p.neuralTrace&&<section className="panel neural-match-trace">
+            <div className="detail-section-title">Traçabilité du réseau neuronal</div>
+            <p>Le challenger a contribué à cette prévision à hauteur de 15 %. Validation chronologique : {p.neuralTrace.observations} observations, Brier {p.neuralTrace.validationBrier.toFixed(4)} contre {p.neuralTrace.baselineBrier.toFixed(4)} pour la référence, amélioration {(p.neuralTrace.improvement*100).toFixed(2)} %.</p>
+            <details><summary>Variables d’entrée ({p.neuralTrace.inputs.length})</summary>
+              {p.neuralTrace.inputs.map(input=><div className="market-row" key={input.name}><span>{input.name}</span><b>{input.value.toFixed(5)}</b></div>)}
+            </details>
+            <details><summary>Neurones cachés ({p.neuralTrace.hidden.length})</summary>
+              {p.neuralTrace.hidden.map(node=><details key={node.index}><summary>Neurone {node.index} · activation {node.activation.toFixed(5)}</summary>
+                <p>Biais : {node.bias.toFixed(6)}</p>
+                {node.weights.map((weight,index)=><div className="market-row" key={index}><span>Entrée {index+1} · signal {node.signals[index].toFixed(5)} · poids {weight.toFixed(5)}</span><b>{node.contributions[index].toFixed(5)}</b></div>)}
+              </details>)}
+            </details>
+            <details><summary>Neurones de sortie ({p.neuralTrace.outputs.length})</summary>
+              {p.neuralTrace.outputs.map(node=><details key={node.selection}><summary>{node.name} · {(node.probability*100).toFixed(2)} %</summary>
+                <p>Logit : {node.logit.toFixed(6)} · biais : {node.bias.toFixed(6)}</p>
+                {node.weights.map((weight,index)=><div className="market-row" key={index}><span>Neurone caché {index+1} · signal {node.signals[index].toFixed(5)} · poids {weight.toFixed(5)}</span><b>{node.contributions[index].toFixed(5)}</b></div>)}
+              </details>)}
+            </details>
+            <Link href={"/intelligence?eventId="+encodeURIComponent(id)}>Ouvrir le réseau neuronal 3D pour cette rencontre →</Link>
+          </section>}
           {p.warnings?.length?<section className="notice"><strong>Qualité des données : {p.dataQuality==="good"?"bonne":p.dataQuality==="medium"?"moyenne":"limitée"}</strong><ul>{p.warnings.map((warning,i)=><li key={i}>{warning}</li>)}</ul></section>:null}
         </section>
         <section className="panel"><h2>Forme récente</h2>{past.length?past.map(x=><div className="market-row" key={x.id}><span>{x.home} — {x.away}</span><b>{x.score?.join(" – ")}</b></div>):<p className="muted">Historique insuffisant pour ces équipes.</p>}</section>
