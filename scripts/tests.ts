@@ -30,6 +30,8 @@ assert(isAllowedReminderMinutes(10));
 assert(!isAllowedReminderMinutes(7));
 const prediction=analyze(event,[...history,event],[],now);
 assert.equal(prediction.eventId,event.id);
+const historicalNoNeural=analyze(event,[...history,event],[],now,{}, {temperature:1,observations:0}, {disableNeural:true});
+assert(!historicalNoNeural.votes.some(v=>v.source==="Neural challenger"),"Historical backtests must be able to exclude models trained on later data.");
 const neuralInspection=inspectNeuralNetwork(event,[...history,event],now);
 if(neuralInspection.status==="waiting") {
   assert(!neuralInspection.hidden&&!neuralInspection.outputs,"Unapproved models must not expose fabricated neuron values.");
