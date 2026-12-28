@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import type { CSSProperties, PointerEvent } from "react";
 
+type ApprovedModel = { sport: string; observations: number; validationBrier: number; baselineBrier: number; inputSize: number; hiddenSize: number; outputSize: number };
 type Neuron = { id: string; title: string; detail: string; role: string; color: string; x: number; y: number };
 const layers = [
   { title: "ENTRÉES", subtitle: "14 variables", x: 115, color: "#55a7ff", labels: [
@@ -22,7 +23,7 @@ const layers = [
     ["Contexte de forme","Écart de forme normalisé entre les deux équipes, calculé sur leurs résultats récents."]
   ] },
   { title: "COUCHE CACHÉE", subtitle: "8 neurones · tanh", x: 500, color: "#35c995", labels: Array.from({length:8},(_,i)=>["Neurone caché "+(i+1),"Combine plusieurs signaux pondérés. La fonction tanh transforme leur somme en activation non linéaire."] as const) },
-  { title: "SORTIES", subtitle: "3 probabilités", x: 885, color: "#f1b85b", labels: [
+  { title: "SORTIES", subtitle: "2 ou 3 probabilités", x: 885, color: "#f1b85b", labels: [
     ["Victoire domicile","Probabilité estimée que l'équipe à domicile gagne."],
     ["Match nul","Probabilité estimée que la rencontre se termine à égalité."],
     ["Victoire extérieur","Probabilité estimée que l'équipe visiteuse gagne."]
@@ -36,7 +37,7 @@ const neurons: Neuron[] = layers.flatMap((layer,li)=>layer.labels.map((item,i)=>
 const edges = layers.slice(0,-1).flatMap((layer,li) => layer.labels.flatMap((_,i) =>
   layers[li+1].labels.map((__,j)=>({x1:layer.x+14,y1:yAt(i,layer.labels.length),x2:layers[li+1].x-14,y2:yAt(j,layers[li+1].labels.length),key:li+"-"+i+"-"+j}))));
 
-export function NeuralNetworkView() {
+export function NeuralNetworkView({ approvedModels = [], trainedAt = null }: { approvedModels?: ApprovedModel[]; trainedAt?: string | null }) {
   const [selected,setSelected]=useState<Neuron>(neurons[0]);
   const [rotation,setRotation]=useState({x:3,y:-9});
   const [dragging,setDragging]=useState(false);
@@ -58,7 +59,7 @@ export function NeuralNetworkView() {
       <span className="neural-status"><i/> Architecture 14 — 8 — 2/3</span>
     </header>
     <section className="neural-stage-card">
-      <div className="neural-stage-top"><div><span className="neural-kicker">MONEY NEURAL ENGINE</span><h2>Explorez les 25 neurones</h2></div><button className="neural-reset" onClick={reset}>Réinitialiser la vue</button></div>
+      <div className="neural-stage-top"><div><span className="neural-kicker">MONEY NEURAL ENGINE</span><h2>Explorez jusqu’à 25 neurones</h2></div><button className="neural-reset" onClick={reset}>Réinitialiser la vue</button></div>
       <div className={"neural-stage"+(dragging?" is-dragging":"")} onPointerDown={begin} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} role="application" aria-label="Réseau neuronal interactif. Faire glisser pour tourner et sélectionner un neurone pour afficher son rôle.">
         <div className="neural-grid-floor"/>
         <div className="neural-cube" style={{transform:"rotateY("+rotation.y+"deg) rotateX("+rotation.x+"deg)"}}>
@@ -89,11 +90,11 @@ export function NeuralNetworkView() {
     <section className="neural-info-grid">
       <article className="neural-info-card"><span className="neural-info-number">01</span><h3>Entrées sportives</h3><p>Les données historiques décrivent la forme, l'attaque, la défense et les confrontations.</p></article>
       <article className="neural-info-card"><span className="neural-info-number">02</span><h3>Calculs internes</h3><p>Les neurones cachés combinent les entrées avec des poids optimisés par l'apprentissage.</p></article>
-      <article className="neural-info-card"><span className="neural-info-number">03</span><h3>Sorties probabilistes</h3><p>Les sorties donnent les probabilités de résultat (trois pour les sports avec nul, deux sinon), avant comparaison avec le moteur MONEY.</p></article>
+      <article className="neural-info-card"><span className="neural-info-number">03</span><h3>Sorties probabilistes</h3><p>Les sorties donnent deux probabilités pour les sports sans nul et trois pour les sports où le nul est possible.</p></article>
     </section>
     <section className="neural-validation">
       <div><span className="neural-kicker">GARDE-FOU DE QUALITÉ</span><h2>Le réseau ne prend pas la main sans preuve</h2><p>Le challenger contribue aux prévisions seulement après validation chronologique indépendante, avec au moins 200 observations et un score de Brier suffisamment meilleur que la référence.</p></div>
-      <div className="neural-validation-state"><span className="neural-state-dot"/><strong>En attente d’un modèle entraîné approuvé</strong><small>La visualisation interactive décrit l'architecture ; elle ne prétend pas qu'un réseau est déjà entraîné ou actif.</small></div>
+      <div className="neural-validation-state"><span className="neural-state-dot"/><strong>{approvedModels.length ? approvedModels.length+" modèle(s) approuvé(s)" : "Aucun modèle entraîné approuvé"}</strong><small>{approvedModels.length ? approvedModels.map(model=>model.sport+" · Brier "+model.validationBrier.toFixed(4)+" / référence "+model.baselineBrier.toFixed(4)+" · "+model.observations+" obs.").join(" ; ") : "Le réseau illustré reste un schéma d’architecture. Aucun poids ni aucune activation réelle ne sont inventés."}</small></div>
     </section>
     <style jsx>{`
       .neural-page{display:grid;gap:18px;color:var(--text)}
