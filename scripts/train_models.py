@@ -189,10 +189,17 @@ def main():
     if OUTPUT.exists():
         try:
             previous=json.loads(OUTPUT.read_text(encoding="utf-8"))
-            previous_approved = {k:v for k,v in previous.get("models",{}).items()
-                                 if v.get("status") == "challenger-approved"}
-            current_approved = {k:v for k,v in registry.get("models",{}).items()
-                                if v.get("status") == "challenger-approved"}
+            comparison_fields = ("status", "market", "observations", "trainingObservations",
+                                 "validationObservations", "validationBrier", "baselineBrier",
+                                 "improvement", "architecture", "network")
+            def comparable_approved(models):
+                return {
+                    sport: {field:entry.get(field) for field in comparison_fields}
+                    for sport,entry in models.items()
+                    if entry.get("status") == "challenger-approved"
+                }
+            previous_approved = comparable_approved(previous.get("models",{}))
+            current_approved = comparable_approved(registry.get("models",{}))
             if previous_approved == current_approved and previous.get("summary")==registry.get("summary"):
                 print("Autonomous training: candidats approuvés inchangés; aucun commit nécessaire.")
                 return
