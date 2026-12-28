@@ -57,6 +57,16 @@ export function NeuralNetworkView({ approvedModels = [], trainedAt = null, activ
   const selectedIndex=Number(selected.id.split("-")[1] ?? 0);
   const selectedTrace=selected.role==="ENTRÉES" ? activeTrace?.inputs[selectedIndex] : selected.role==="COUCHE CACHÉE" ? activeTrace?.hidden[selectedIndex] : activeTrace?.outputs[selectedIndex];
   const selectedTitle=selected.role==="SORTIES" && activeTrace?.outputs[selectedIndex] ? (activeTrace.outputs[selectedIndex].selection==="home"?"Victoire domicile":activeTrace.outputs[selectedIndex].selection==="draw"?"Match nul":"Victoire extérieur") : selected.title;
+  const selectedDescription=selected.role==="SORTIES" && activeTrace?.outputs[selectedIndex]
+    ? "Probabilité calculée pour "+(activeTrace.outputs[selectedIndex].selection==="home"?"la victoire de l’équipe à domicile":activeTrace.outputs[selectedIndex].selection==="draw"?"un match nul":"la victoire de l’équipe à l’extérieur")+"."
+    : selected.detail;
+  const selectedConnectionSummary=activeTrace&&selectedTrace
+    ? selected.role==="ENTRÉES"
+      ? "Poids sortants vers les neurones cachés : "+activeTrace.hidden.map(node=>"N"+(node.index+1)+" "+node.weights[selectedIndex].toFixed(3)).join(" · ")
+      : selected.role==="COUCHE CACHÉE"
+        ? "Poids entrants : "+selectedTrace.weights.map((weight,index)=>"E"+(index+1)+" "+weight.toFixed(3)).join(" · ")+" | Sorties : "+activeTrace.outputs.map(output=>output.selection+" "+output.weights[selectedIndex].toFixed(3)).join(" · ")
+        : "Poids entrants depuis les neurones cachés : "+selectedTrace.weights.map((weight,index)=>"N"+(index+1)+" "+weight.toFixed(3)).join(" · ")
+    : "";
   const displayedNeuronCount=activeTrace ? 22+activeTrace.outputs.length : neurons.length;
   const selectedNeuronNumber=selected.role==="SORTIES" && activeTrace?.outputs.length===2 ? 23+selectedIndex : neurons.findIndex(n=>n.id===selected.id)+1;
   return <div className="neural-page">
@@ -91,7 +101,7 @@ export function NeuralNetworkView({ approvedModels = [], trainedAt = null, activ
     </section>
     <section className="neural-detail" aria-live="polite">
       <div className="neural-detail-icon" style={{"--detail-color":selected.color} as CSSProperties}>●</div>
-      <div className="neural-detail-copy"><span className="neural-kicker">{selected.role} · NEURONE SÉLECTIONNÉ</span><h2>{selectedTitle}</h2><p>{selected.detail}</p><small>{selected.role==="ENTRÉES"?"Variable fournie au réseau avant le calcul.":selected.role==="COUCHE CACHÉE"?"Activation interne issue des poids appris par rétropropagation.":"Valeur probabiliste produite par la couche de sortie."}</small>{activeTrace&&selectedTrace&&<div className="neural-actual-value"><strong>Valeur calculée : {("value" in selectedTrace ? selectedTrace.value : "activation" in selectedTrace ? selectedTrace.activation : selectedTrace.probability).toFixed(5)}</strong><small>{"bias" in selectedTrace ? "Biais : "+selectedTrace.bias.toFixed(5)+" · Poids : "+selectedTrace.weights.map(value=>value.toFixed(3)).join(" / ") : "Variable d’entrée réellement fournie au modèle."}</small></div>}</div>
+      <div className="neural-detail-copy"><span className="neural-kicker">{selected.role} · NEURONE SÉLECTIONNÉ</span><h2>{selectedTitle}</h2><p>{selectedDescription}</p><small>{selected.role==="ENTRÉES"?"Variable fournie au réseau avant le calcul.":selected.role==="COUCHE CACHÉE"?"Activation interne issue des poids appris par rétropropagation.":"Valeur probabiliste produite par la couche de sortie."}</small>{activeTrace&&selectedTrace&&<div className="neural-actual-value"><strong>Valeur calculée : {("value" in selectedTrace ? selectedTrace.value : "activation" in selectedTrace ? selectedTrace.activation : selectedTrace.probability).toFixed(5)}</strong><small>{"bias" in selectedTrace ? "Biais : "+selectedTrace.bias.toFixed(5) : "Variable d’entrée réellement fournie au modèle."}<small>{selectedConnectionSummary}</small></small></div>}</div>
       {activeMatchLabel&&!activeTrace&&<small className="neural-no-live-model">Aucun challenger neuronal approuvé n’est actif pour le sport de cette rencontre. Les valeurs réelles ne sont donc pas disponibles.</small>}
       <span className="neural-index">N° {selectedNeuronNumber} / {displayedNeuronCount}</span>
     </section>
