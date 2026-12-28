@@ -57,6 +57,8 @@ export function NeuralNetworkView({ approvedModels = [], trainedAt = null, activ
   const selectedIndex=Number(selected.id.split("-")[1] ?? 0);
   const selectedTrace=selected.role==="ENTRÉES" ? activeTrace?.inputs[selectedIndex] : selected.role==="COUCHE CACHÉE" ? activeTrace?.hidden[selectedIndex] : activeTrace?.outputs[selectedIndex];
   const selectedTitle=selected.role==="SORTIES" && activeTrace?.outputs[selectedIndex] ? (activeTrace.outputs[selectedIndex].selection==="home"?"Victoire domicile":activeTrace.outputs[selectedIndex].selection==="draw"?"Match nul":"Victoire extérieur") : selected.title;
+  const displayedNeuronCount=activeTrace ? 22+activeTrace.outputs.length : neurons.length;
+  const selectedNeuronNumber=selected.role==="SORTIES" && activeTrace?.outputs.length===2 ? 23+selectedIndex : neurons.findIndex(n=>n.id===selected.id)+1;
   return <div className="neural-page">
     <header className="neural-heading">
       <div><p className="eyebrow">LABORATOIRE D’INTELLIGENCE</p><h1>Réseau neuronal 3D interactif</h1><p className="lead">Faites pivoter le réseau, déplacez votre vue et sélectionnez chaque neurone pour comprendre son rôle.</p></div>
@@ -90,7 +92,8 @@ export function NeuralNetworkView({ approvedModels = [], trainedAt = null, activ
     <section className="neural-detail" aria-live="polite">
       <div className="neural-detail-icon" style={{"--detail-color":selected.color} as CSSProperties}>●</div>
       <div className="neural-detail-copy"><span className="neural-kicker">{selected.role} · NEURONE SÉLECTIONNÉ</span><h2>{selectedTitle}</h2><p>{selected.detail}</p><small>{selected.role==="ENTRÉES"?"Variable fournie au réseau avant le calcul.":selected.role==="COUCHE CACHÉE"?"Activation interne issue des poids appris par rétropropagation.":"Valeur probabiliste produite par la couche de sortie."}</small>{activeTrace&&selectedTrace&&<div className="neural-actual-value"><strong>Valeur calculée : {("value" in selectedTrace ? selectedTrace.value : "activation" in selectedTrace ? selectedTrace.activation : selectedTrace.probability).toFixed(5)}</strong><small>{"bias" in selectedTrace ? "Biais : "+selectedTrace.bias.toFixed(5)+" · Poids : "+selectedTrace.weights.map(value=>value.toFixed(3)).join(" / ") : "Variable d’entrée réellement fournie au modèle."}</small></div>}</div>
-      <span className="neural-index">N° {neurons.findIndex(n=>n.id===selected.id)+1} / {neurons.length}</span>
+      {activeMatchLabel&&!activeTrace&&<small className="neural-no-live-model">Aucun challenger neuronal approuvé n’est actif pour le sport de cette rencontre. Les valeurs réelles ne sont donc pas disponibles.</small>}
+      <span className="neural-index">N° {selectedNeuronNumber} / {displayedNeuronCount}</span>
     </section>
     <section className="neural-info-grid">
       <article className="neural-info-card"><span className="neural-info-number">01</span><h3>Entrées sportives</h3><p>Les données historiques décrivent la forme, l'attaque, la défense et les confrontations.</p></article>
