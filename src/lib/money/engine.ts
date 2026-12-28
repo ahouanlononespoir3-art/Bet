@@ -343,6 +343,13 @@ export function learnedTemperature(events: MoneyEvent[], forecasts: Prediction[]
   return {temperature:bestTemperature,observations:rows.length};
 }
 
+function marketLine(label: string): number | null {
+  const match = label.match(/(?:^|[^0-9])([+-−]?\\s*\\d+(?:[.,]\\d+)?)(?:\\s*(?:points?|pts?)?)?(?:$|[^0-9])/i);
+  if (!match) return null;
+  const value = Number(match[1].replace(/\\s/g, "").replace(",", ".").replace("−", "-"));
+  return Number.isFinite(value) ? value : null;
+}
+
 export function settle(event: MoneyEvent, pick: Pick): "win" | "loss" | "pending" | "void" {
   if(event.status==="postponed") return "void";
   if(event.status!=="finished" || !event.score) return "pending";
@@ -353,14 +360,20 @@ export function settle(event: MoneyEvent, pick: Pick): "win" | "loss" | "pending
   if(pick.market==="total25") win=pick.selection===(h+a>=3?"over":"under");
   if(pick.market==="btts") win=pick.selection===(h>0&&a>0?"yes":"no");
   if(pick.market==="total") {
-    const line=event.sport==="basketball"?220.5:event.sport==="baseball"?8.5:event.sport==="hockey"?5.5:event.sport==="australian-football"?160.5:event.sport==="rugby"?45.5:event.sport==="volleyball"?3.5:event.sport==="table-tennis"?3.5:event.sport==="handball"?54.5:44.5;
+    const line=marketLine(pick.label);
+    if(line===null) return "pending";
     win=pick.selection===(h+a>line?"over":"under");
   }
   if(pick.market==="handicap") {
-    const line=event.sport==="basketball"?5.5:event.sport==="baseball"?1.5:event.sport==="hockey"?1.5:event.sport==="australian-football"?12.5:event.sport==="rugby"?5.5:event.sport==="volleyball"?1.5:event.sport==="table-tennis"?1.5:event.sport==="handball"?4.5:3.5;
-    // The model's home selection means home -line; away means away +line.
-    // With half-point lines there is no push: compare the adjusted away score directly.
-    win=pick.selection==="home"?h>a+line:pick.selection==="away"?a+line>h:false;
+    const spread=marketLine(pick.label);
+    if(spread===null) return "pending";
+    // The signed spread is read from the published selection label, not a generic
+    // sport-wide constant. A missing line stays pending instead of being mis-scored.
+    const adjustedDifference=pick.selection==="home" ? h+spread-a
+      : pick.selection==="away" ? a+spread-h : Number.NaN;
+    if(!Number.isFinite(adjustedDifference)) return "pending";
+    if(adjustedDifference===0) return "pending"; // Push: no win/loss without explicit odds settlement rules.
+    win=adjustedDifference>0;
   }
   return win?"win":"loss";
 }
