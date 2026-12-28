@@ -189,8 +189,7 @@ def main():
     if OUTPUT.exists():
         try:
             previous=json.loads(OUTPUT.read_text(encoding="utf-8"))
-            comparison_fields = ("status", "market", "observations", "trainingObservations",
-                                 "validationObservations", "validationBrier", "baselineBrier",
+            comparison_fields = ("status", "market", "validationBrier", "baselineBrier",
                                  "improvement", "architecture")
             def comparable_approved(models):
                 return {
