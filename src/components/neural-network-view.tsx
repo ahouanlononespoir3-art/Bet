@@ -100,7 +100,7 @@ export function NeuralNetworkView() {
   return <div className="neural-page">
     <header className="neural-heading">
       <div><p className="eyebrow">LABORATOIRE D’INTELLIGENCE</p><h1>Réseau neuronal 3D interactif</h1><p className="lead">Faites pivoter le réseau, déplacez votre vue et sélectionnez chaque neurone pour comprendre son rôle.</p></div>
-      <span className="neural-status"><i/> Architecture candidate : 14 entrées · 8/16 cachés · sorties selon le sport</span>
+      <span className="neural-status"><i/> {trace ? "Réseau approuvé : 14 — "+trace.hidden.length+" — "+trace.outputs.length : "Architecture candidate : 14 entrées · 8/16 cachés · sorties selon le sport"}</span>
     </header>
     <section className="neural-stage-card">
       <div className="neural-stage-top"><div><span className="neural-kicker">MONEY NEURAL ENGINE</span><h2>Explorez les neurones du modèle sélectionné</h2></div><button className="neural-reset" onClick={reset}>Réinitialiser la vue</button></div>
@@ -151,7 +151,7 @@ export function NeuralNetworkView() {
     </section>
     <section className="neural-validation">
       <div><span className="neural-kicker">GARDE-FOU DE QUALITÉ</span><h2>Le réseau ne prend pas la main sans preuve</h2><p>Le challenger contribue aux prévisions seulement après validation chronologique indépendante, avec au moins 200 observations et un score de Brier suffisamment meilleur que la référence.</p></div>
-      <div className="neural-validation-state"><span className="neural-state-dot"/><strong>En attente d’un modèle entraîné approuvé</strong><small>La visualisation interactive décrit l&apos;architecture ; elle ne prétend pas qu&apos;un réseau est déjà entraîné ou actif.</small></div>
+      <div className="neural-validation-state"><span className="neural-state-dot"/><strong>{trace?"Modèle entraîné approuvé · calcul réel disponible":"En attente d’un modèle approuvé pour ce sport"}</strong><small>{trace?"Les activations affichées proviennent du réseau entraîné et validé sur un test chronologique indépendant. Le moteur MONEY le combine prudemment à hauteur de 15 %.":"La visualisation décrit l’architecture candidate ; aucune activation fictive n’est affichée."}</small></div>
     </section>
     <section className="neural-registry">
       <div className="neural-live-match">
