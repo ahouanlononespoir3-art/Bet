@@ -41,7 +41,6 @@ def feature_vector(event, history):
     # are unavailable until 4h after a known kickoff, or 24h if kickoff time
     # is unknown. Strict comparison also excludes every same-kickoff fixture.
     target = parse_date(event.get("startsAt", ""))
-    delay = 4 * 3600 if event.get("timeKnown", False) else 24 * 3600
     prior = [e for e in history if e.get("status") == "finished" and e.get("score")
              and parse_date(e.get("startsAt", "")) + (4 * 3600 if e.get("timeKnown", False) else 24 * 3600) < target]
     def team_stats(team):
@@ -128,9 +127,11 @@ def main():
     for event in finished:
         by_competition[(event.get("sport","unknown"),event.get("competition","unknown"))].append(event)
     for competition_events in by_competition.values():
-        for i,event in enumerate(competition_events):
-            # Each row sees only earlier finished events in its own competition.
-            x=feature_vector(event,competition_events[:i]); y=outcome(event)
+        # Use the complete competition list and apply the production cutoff
+        # inside feature_vector. Same-time fixtures cannot see each other's
+        # results, and results are not considered available immediately.
+        for event in competition_events:
+            x=feature_vector(event,competition_events); y=outcome(event)
             if y is not None: grouped[event.get("sport","unknown")].append((parse_date(event.get("startsAt","")),x,y))
     promoted=0
     for sport, rows in grouped.items():
