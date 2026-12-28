@@ -45,9 +45,6 @@ const neurons: Neuron[] = layers.flatMap((layer,li)=>layer.labels.map((item,i)=>
   id: li+"-"+i, title:item[0], detail:item[1], role:layer.title, color:layer.color,
   x:layer.x, y:yAt(i,layer.labels.length)
 })));
-const edges = layers.slice(0,-1).flatMap((layer,li) => layer.labels.flatMap((_,i) =>
-  layers[li+1].labels.map((__,j)=>({x1:layer.x+14,y1:yAt(i,layer.labels.length),x2:layers[li+1].x-14,y2:yAt(j,layers[li+1].labels.length),key:li+"-"+i+"-"+j}))));
-
 export function NeuralNetworkView({initialEventId=null,approvedModels=[],trainedAt=null}:{initialEventId?:string|null;approvedModels?:ApprovedModel[];trainedAt?:string|null}) {
   const [selected,setSelected]=useState<Neuron>(neurons[0]);
   const [rotation,setRotation]=useState({x:3,y:-9});
