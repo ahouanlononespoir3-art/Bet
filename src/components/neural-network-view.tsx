@@ -102,9 +102,15 @@ export function NeuralNetworkView() {
       <div className={"neural-stage"+(dragging?" is-dragging":"")} onPointerDown={begin} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} role="application" aria-label="Réseau neuronal interactif. Faire glisser pour tourner et sélectionner un neurone pour afficher son rôle.">
         <div className="neural-grid-floor"/>
         <div className="neural-cube" style={{transform:"rotateY("+rotation.y+"deg) rotateX("+rotation.x+"deg)"}}>
-          <svg className="neural-wires" viewBox="0 0 1000 460" preserveAspectRatio="none" aria-hidden="true">
-            {edges.map(edge=><line key={edge.key} x1={edge.x1} y1={edge.y1} x2={edge.x2} y2={edge.y2} className="neural-wire"/>)}
-          </svg>
+          {[0,1].map(pair=><svg key={pair} className="neural-wires" style={{transform:"translateZ("+([-52.5,52.5][pair])+"px)"}} viewBox="0 0 1000 460" preserveAspectRatio="none" aria-hidden="true">
+            {edges.filter(edge=>edge.key.startsWith(pair+"-")).map(edge=>{
+              const [,from,to]=edge.key.split("-").map(Number);
+              const connected=selectedLayer===0 ? pair===0&&from===selectedNeuronIndex
+                : selectedLayer===1 ? (pair===0&&to===selectedNeuronIndex)||(pair===1&&from===selectedNeuronIndex)
+                : pair===1&&to===selectedNeuronIndex;
+              return <line key={edge.key} x1={edge.x1} y1={edge.y1} x2={edge.x2} y2={edge.y2} className={"neural-wire"+(connected?" is-active":"")}/>;
+            })}
+          </svg>)}
           {layers.map((layer,li)=><div className={"neural-layer neural-layer-"+li} key={layer.title} style={{left:(layer.x/10)+"%",transform:"translateX(-50%) translateZ("+([-105,0,105][li])+"px)"}}>
             <div className="neural-layer-label"><strong>{layer.title}</strong><small>{layer.subtitle}</small></div>
             {(li===1 && trace ? layer.labels.slice(0,trace.hidden.length)
@@ -175,8 +181,8 @@ export function NeuralNetworkView() {
       .neural-stage.is-dragging{cursor:grabbing}
       .neural-grid-floor{position:absolute;inset:55% -10% -25%;transform:rotateX(66deg);transform-origin:top center;background-image:linear-gradient(#55a7ff19 1px,transparent 1px),linear-gradient(90deg,#55a7ff19 1px,transparent 1px);background-size:38px 38px;mask-image:linear-gradient(to bottom,black,transparent)}
       .neural-cube{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .08s linear}
-      .neural-wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
-      .neural-wire{stroke:#5caeac;stroke-width:1.05;opacity:.22;vector-effect:non-scaling-stroke}
+      .neural-wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;transform-style:preserve-3d}
+      .neural-wire{stroke:#5caeac;stroke-width:1.05;opacity:.12;vector-effect:non-scaling-stroke}.neural-wire.is-active{stroke:#b7ffe5;stroke-width:2.5;opacity:.95;filter:drop-shadow(0 0 3px #35c995)}
       .neural-layer{position:absolute;top:0;bottom:0;width:1px;transform:translateX(-50%);transform-style:preserve-3d}
       .neural-layer-label{position:absolute;top:10px;left:50%;transform:translateX(-50%);text-align:center;white-space:nowrap;color:#e8f2fa;pointer-events:none}
       .neural-layer-label strong{display:block;font-size:.68rem;letter-spacing:.12em}
