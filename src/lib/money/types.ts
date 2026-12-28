@@ -19,7 +19,8 @@ export type Prediction = {
   sample: number; agreement: number | null; votes: Vote[]; explanation: string;
   dataQuality?: "low" | "medium" | "good"; warnings?: string[];
   calibration?: { method: "temperature-scaling"; temperature: number; observations: number };
-  components?: ModelComponent[];\n  neuralTrace?: NeuralTrace;
+  components?: ModelComponent[];
+  neuralTrace?: NeuralTrace;
 };
 export type ExternalTip = { eventId: string; source: string; market: string; selection: string; label: string; probability: number | null; publishedAt: string; url: string; weight: number };
 export type Provider = { id: string; name: string; url: string; state: "ok" | "limited" | "error" | "disabled"; count: number; checkedAt: string; detail: string };
