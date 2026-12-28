@@ -23,19 +23,19 @@ const layers = [
     ["Forme extérieur","Points récents obtenus par l'équipe visiteuse."],
     ["Attaque extérieur","Moyenne de buts marqués par l'équipe visiteuse."],
     ["Défense extérieur","Moyenne de buts encaissés par l'équipe visiteuse."],
-    ["Différence de forme","Écart de forme entre les deux équipes."],
+    ["Échantillon extérieur","Nombre de matchs récents utilisés pour mesurer la forme extérieure."],
+    ["Différence de forme","Écart des points récents normalisés entre les équipes."],
     ["Différence d'attaque","Attaque domicile comparée à la défense adverse."],
     ["Différence de défense","Attaque visiteuse comparée à la défense domicile."],
     ["Confrontations directes","Part des confrontations favorables à l'équipe domicile."],
     ["Échantillon H2H","Nombre de confrontations directes disponibles."],
-    ["Historique de ligue","Profondeur des résultats historiques de la compétition."],
-    ["Contexte de forme","Écart de forme normalisé entre les deux équipes, calculé sur leurs résultats récents."]
+    ["Historique de ligue","Profondeur des résultats historiques de la compétition."]
   ] },
   { title: "COUCHE CACHÉE", subtitle: "8 neurones · tanh", x: 500, color: "#35c995", labels: Array.from({length:8},(_,i)=>["Neurone caché "+(i+1),"Combine plusieurs signaux pondérés. La fonction tanh transforme leur somme en activation non linéaire."] as const) },
   { title: "SORTIES", subtitle: "3 probabilités", x: 885, color: "#f1b85b", labels: [
-    ["Victoire domicile","Probabilité estimée que l'équipe à domicile gagne."],
-    ["Match nul","Probabilité estimée que la rencontre se termine à égalité."],
-    ["Victoire extérieur","Probabilité estimée que l'équipe visiteuse gagne."]
+    ["Issue domicile","Probabilité de l'issue associée à l'équipe à domicile (selon le sport)."],
+    ["Issue extérieure","Probabilité de l'issue associée à l'équipe visiteuse."],
+    ["Issue nulle","Sortie supplémentaire pour les sports où le match nul existe."]
   ] }
 ] as const;
 const yAt = (i:number,n:number) => 48 + (i+1)*(350/(n+1));
@@ -89,7 +89,7 @@ export function NeuralNetworkView() {
   return <div className="neural-page">
     <header className="neural-heading">
       <div><p className="eyebrow">LABORATOIRE D’INTELLIGENCE</p><h1>Réseau neuronal 3D interactif</h1><p className="lead">Faites pivoter le réseau, déplacez votre vue et sélectionnez chaque neurone pour comprendre son rôle.</p></div>
-      <span className="neural-status"><i/> Architecture 14 — 8 — 2/3</span>
+      <span className="neural-status"><i/> Schéma pédagogique · 14–8–2/3</span>
     </header>
     <section className="neural-stage-card">
       <div className="neural-stage-top"><div><span className="neural-kicker">MONEY NEURAL ENGINE</span><h2>Explorez les 25 neurones</h2></div><button className="neural-reset" onClick={reset}>Réinitialiser la vue</button></div>
@@ -117,7 +117,7 @@ export function NeuralNetworkView() {
     </section>
     <section className="neural-detail" aria-live="polite">
       <div className="neural-detail-icon" style={{"--detail-color":selected.color} as CSSProperties}>●</div>
-      <div className="neural-detail-copy"><span className="neural-kicker">{selected.role} · NEURONE SÉLECTIONNÉ</span><h2>{selected.title}</h2><p>{selected.detail}</p><small>{selected.role==="ENTRÉES"?"Variable fournie au réseau avant le calcul.":selected.role==="COUCHE CACHÉE"?"Activation interne issue des poids appris par rétropropagation.":"Valeur probabiliste produite par la couche de sortie."}</small></div>
+      <div className="neural-detail-copy"><span className="neural-kicker">{selected.role} · NEURONE SÉLECTIONNÉ</span><h2>{selected.title}</h2><p>{selected.detail}</p><small>{selected.role==="ENTRÉES"?"Variable fournie au réseau avant le calcul.":selected.role==="COUCHE CACHÉE"?"Rôle théorique de la couche cachée ; les activations réelles sont affichées dans l’inspection d’une rencontre.":"Valeur probabiliste produite par la couche de sortie."}</small></div>
       <span className="neural-index">N° {neurons.findIndex(n=>n.id===selected.id)+1} / {neurons.length}</span>
     </section>
 
@@ -147,7 +147,7 @@ export function NeuralNetworkView() {
     </section>
 \n    <section className="neural-info-grid">
       <article className="neural-info-card"><span className="neural-info-number">01</span><h3>Entrées sportives</h3><p>Les données historiques décrivent la forme, l'attaque, la défense et les confrontations.</p></article>
-      <article className="neural-info-card"><span className="neural-info-number">02</span><h3>Calculs internes</h3><p>Les neurones cachés combinent les entrées avec des poids optimisés par l'apprentissage.</p></article>
+      <article className="neural-info-card"><span className="neural-info-number">02</span><h3>Calculs internes</h3><p>Dans un modèle entraîné, les neurones cachés combinent les entrées avec des poids appris. Les valeurs réelles sont affichées séparément lorsque le challenger est approuvé.</p></article>
       <article className="neural-info-card"><span className="neural-info-number">03</span><h3>Sorties probabilistes</h3><p>Les sorties donnent les probabilités de résultat (trois pour les sports avec nul, deux sinon), avant comparaison avec le moteur MONEY.</p></article>
     </section>
     <section className="neural-validation">
